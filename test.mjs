@@ -335,10 +335,10 @@ console.log("Shared private roster, second manager with own code and forged iden
   }
   assert.equal((await ask(boss)).status,429);
   db.exec("DELETE FROM login_codes");
-  const client={"X-Real-IP":"192.0.2.1"};
+  const client={"CF-Connecting-IP":"192.0.2.1"};
   for(let i=0;i<60;i++) assert.equal((await ask("person"+i+"@example.invalid",client)).status,404);
   assert.equal((await ask("person60@example.invalid",client)).status,429);
-  assert.equal((await ask("person60@example.invalid",{"X-Real-IP":"192.0.2.2"})).status,404);
+  assert.equal((await ask("person60@example.invalid",{"CF-Connecting-IP":"192.0.2.2"})).status,404);
   db.exec("DELETE FROM login_codes");
   delete env.STAFF_LOGIN_ENABLED;
   globalThis.fetch=previousFetch;

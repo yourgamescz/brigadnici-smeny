@@ -1,4 +1,4 @@
-// Provozní server. Poslouchá jen na 127.0.0.1, HTTPS zajišťuje proxy před ním.
+// Provozní server. Poslouchá jen na 127.0.0.1, zvenku se na něj jde jen přes Cloudflare Tunnel.
 // Aplikaci předem sestaví "npm run build".
 import { createServer } from "node:http";
 import { readConfig } from "./config.mjs";
@@ -21,9 +21,9 @@ if (!countManagers(db)) console.error("Rozpis · zatím tu není žádný vedouc
 
 let warned = false;
 const server = createServer((req, res) => {
-  if (!req.headers["x-real-ip"] && !warned) {
+  if (!req.headers["cf-connecting-ip"] && !warned) {
     warned = true;
-    console.error("Rozpis · proxy neposílá hlavičku X-Real-IP, omezení pokusů o přihlášení podle adresy nefunguje");
+    console.error("Rozpis · požadavek nemá hlavičku CF-Connecting-IP od Cloudflare, omezení pokusů o přihlášení podle adresy nefunguje");
   }
   return respond(req, res, { origin: config.origin, handle: (request) => worker.fetch(request, env) });
 });

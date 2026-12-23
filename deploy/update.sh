@@ -23,7 +23,7 @@ trap - EXIT
 systemctl restart brigadnici-smeny
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   sleep 1
-  if curl -fsS -H "X-Real-IP: 127.0.0.1" -o /dev/null http://127.0.0.1:8790/prihlaseni 2>/dev/null; then
+  if curl -fsS -H "CF-Connecting-IP: 127.0.0.1" -o /dev/null http://127.0.0.1:8790/prihlaseni 2>/dev/null; then
     echo "Nasazeno: $(git log -1 --format='%h %s')"
     exit 0
   fi

@@ -1,6 +1,6 @@
 # Provoz na dropletu
 
-Adresa je https://brigadnici-smeny.yourgames.cz. Aplikace běží jako služba `brigadnici-smeny` na `127.0.0.1:8790`. Ven ji s HTTPS vystavuje Caddy. Nasazuje se z větve `main`.
+Adresa je https://brigadnici-smeny.yourgames.cz. Aplikace běží jako služba `brigadnici-smeny` na `127.0.0.1:8790`. Ven ji s HTTPS vystavuje Cloudflare Tunnel, na dropletu kvůli ní není otevřený žádný port. Nasazuje se z větve `main`.
 
 | Co | Kde |
 | --- | --- |
@@ -12,11 +12,9 @@ Adresa je https://brigadnici-smeny.yourgames.cz. Aplikace běží jako služba `
 
 ## První instalace
 
-Pro Ubuntu 24.04, příkazy spouštěj jako root. Každý blok vlož celý, při chybě se sám zastaví.
+Pro Ubuntu 24.04 s nainstalovaným `cloudflared`, příkazy spouštěj jako root. Každý blok vlož celý, při chybě se sám zastaví.
 
-1. **DNS.** Záznam A pro `brigadnici-smeny` s adresou dropletu. V Cloudflare musí mít šedý mráček (DNS only). Přes oranžový by aplikace viděla místo návštěvníků adresy Cloudflare a omezení pokusů o přihlášení by blokovalo všechny najednou.
-
-2. **Programy a klíč ke GitHubu.**
+1. **Node.js a klíč ke GitHubu.**
 
    ```sh
    (
@@ -24,20 +22,18 @@ Pro Ubuntu 24.04, příkazy spouštěj jako root. Každý blok vlož celý, při
    export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
    curl -fsSL https://deb.nodesource.com/gpgkey/nodesource.gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/nodesource.gpg
    echo "deb [signed-by=/usr/share/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
-   curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-   curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt -o /etc/apt/sources.list.d/caddy-stable.list
-   chmod 644 /usr/share/keyrings/nodesource.gpg /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
+   chmod 644 /usr/share/keyrings/nodesource.gpg /etc/apt/sources.list.d/nodesource.list
    apt-get update -q
-   apt-get install -y nodejs caddy
+   apt-get install -y nodejs
    mkdir -p -m 700 /root/.ssh
    [ -e /root/.ssh/brigadnici-smeny ] || ssh-keygen -q -t ed25519 -N "" -C "droplet brigadnici-smeny" -f /root/.ssh/brigadnici-smeny
-   echo; echo "node $(node -v), caddy $(caddy version)"; echo "Klíč pro GitHub:"; cat /root/.ssh/brigadnici-smeny.pub
+   echo; echo "node $(node -v)"; echo "Klíč pro GitHub:"; cat /root/.ssh/brigadnici-smeny.pub
    )
    ```
 
    Vypsaný klíč vlož na GitHubu do **Settings → Deploy keys → Add deploy key**. Zápis nepovoluj, droplet jen čte.
 
-3. **Aplikace.** Stáhne kód, spustí testy a připraví nastavení i s náhodným `SESSION_SECRET`.
+2. **Aplikace.** Stáhne kód, spustí testy a připraví nastavení i s náhodným `SESSION_SECRET`.
 
    ```sh
    (
@@ -55,36 +51,33 @@ Pro Ubuntu 24.04, příkazy spouštěj jako root. Každý blok vlož celý, při
    )
    ```
 
-4. **Klíč k e-mailům.** Vyplň `RESEND_API_KEY`. Hesla a klíče piš jen sem, neposílej je chatem ani e-mailem.
+3. **E-maily.** Vyplň `SMTP_USER` a `SMTP_PASSWORD`, případně oprav region v `SMTP_HOST`. Kde je vzít, je níž v části E-maily. Hesla piš jen sem, neposílej je chatem ani e-mailem.
 
    ```sh
    nano /etc/brigadnici-smeny.env
    ```
 
-5. **Spuštění.** Služba, zálohy, Caddy a otevření portů 80 a 443.
+4. **Spuštění.** Služba a zálohy.
 
    ```sh
    (
    set -e
-   cd /srv/brigadnici-smeny
    systemctl enable --now brigadnici-smeny brigadnici-smeny-backup.timer
    sleep 3
-   curl -fsS -H "X-Real-IP: 127.0.0.1" -o /dev/null http://127.0.0.1:8790/prihlaseni && echo "Aplikace běží"
+   curl -fsS -H "CF-Connecting-IP: 127.0.0.1" -o /dev/null http://127.0.0.1:8790/prihlaseni && echo "Aplikace běží"
    systemctl start brigadnici-smeny-backup && echo "Záloha funguje"
-   cp deploy/Caddyfile /etc/caddy/Caddyfile
-   systemctl reload caddy
-   ufw allow 80/tcp
-   ufw allow 443/tcp
    )
    ```
 
    Když se něco zastaví, důvod ukáže `journalctl -u brigadnici-smeny -n 30`.
 
-6. **První vedoucí.** Další už přidáš v aplikaci.
+5. **První vedoucí.** Další už přidáš v aplikaci.
 
    ```sh
    cd /srv/brigadnici-smeny && sudo -u brigadnici node --disable-warning=ExperimentalWarning add-manager.mjs /var/lib/brigadnici-smeny/rozpis.sqlite E-MAIL "Jméno Příjmení"
    ```
+
+6. **Zveřejnění.** V Cloudflare v DNS smaž záznam A `brigadnici-smeny`, tunel si založí vlastní. Potom v **Networking → Tunnels** vyber tunel a v **Routes → Add route → Published application** nastav `brigadnici-smeny.yourgames.cz` na `http://127.0.0.1:8790`. Musí to být tunel v účtu, kde je doména `yourgames.cz`.
 
 7. V DigitalOceanu zapni u dropletu **Backups → Daily**. Zálohy databáze výše leží na stejném disku, před ztrátou celého dropletu nechrání.
 
@@ -92,19 +85,19 @@ Pro Ubuntu 24.04, příkazy spouštěj jako root. Každý blok vlož celý, při
 
 ## Vedoucí
 
-Vedoucí se přidávají a odebírají v aplikaci v části **Vedoucí**. Svůj vlastní účet si nikdo změnit nemůže, aby nezůstal rozpis bez vedoucího. Když se vedoucí nedostane ke svému e-mailu, přidej nový příkazem z kroku 6. Když ten e-mail už v rozpisu je, dostane roli vedoucího.
+Vedoucí se přidávají a odebírají v aplikaci v části **Vedoucí**. Svůj vlastní účet si nikdo změnit nemůže, aby nezůstal rozpis bez vedoucího. Když se vedoucí nedostane ke svému e-mailu, přidej nový příkazem z kroku 5. Když ten e-mail už v rozpisu je, dostane roli vedoucího.
 
 ## E-maily
 
-Odesílatel je `brigadnici-smeny@yourgames.cz`, schránka je u Seznamu. DigitalOcean porty 25, 465 a 587 na dropletech [ve výchozím stavu blokuje](https://docs.digitalocean.com/support/why-is-smtp-blocked/) a Seznam jiný port nenabízí. Z dropletu se proto posílá přes Resend:
+Posílají se přes Amazon SES, odesílatel je `brigadnici-smeny@yourgames.cz`. DigitalOcean porty 25, 465 a 587 na dropletech [ve výchozím stavu blokuje](https://docs.digitalocean.com/support/why-is-smtp-blocked/), SES ale nabízí [i port 2587](https://docs.aws.amazon.com/ses/latest/dg/smtp-connect.html).
 
-1. V Resendu přidej doménu `yourgames.cz` a do DNS vlož [záznamy, které vypíše](https://resend.com/docs/knowledge-base/cloudflare). Jsou na jménech `send` a `resend._domainkey`, stávající záznamy pro poštu neměň.
-2. Vytvoř klíč jen s právem odesílat a vlož ho do `RESEND_API_KEY`.
+- V SES musí být ověřená doména `yourgames.cz` a účet nesmí být v režimu sandbox, jinak e-maily dojdou jen na ověřené adresy.
+- Přihlašovací údaje vytvoříš v konzoli SES v **SMTP settings → Create SMTP credentials**. [Běžné AWS klíče nefungují](https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials.html) a údaje platí jen pro jeden region. Udělej je zvlášť pro tuhle aplikaci, ať je jde kdykoli zrušit.
 
-Kdyby podpora DigitalOceanu porty odblokovala, stačí `RESEND_API_KEY` vymazat, vyplnit `SMTP_PASSWORD` a službu restartovat. Spojení ověříš takhle:
+Spojení z dropletu ověříš takhle:
 
 ```sh
-timeout 5 bash -c '</dev/tcp/smtp.seznam.cz/465' && echo jde || echo blokované
+timeout 5 bash -c '</dev/tcp/email-smtp.eu-central-1.amazonaws.com/2587' && echo jde || echo blokované
 ```
 
 Když e-mail neodejde, důvod je v logu na řádku „přihlašovací kód se neodeslal“ nebo „e-mail se neodeslal“.

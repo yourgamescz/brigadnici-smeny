@@ -65,11 +65,11 @@ async function requestCode(env, request, data, trial) {
   return issue(env, request, email, false);
 }
 
-// X-Real-IP is set by the proxy in front of the server, never by the visitor.
+// CF-Connecting-IP is set by Cloudflare, which overwrites whatever the visitor sends. Nothing else can reach the server.
 // Limits: one code a minute and ten a day per address, sixty requests an hour per client.
 async function takeSlot(env, request, { challenge, email, codeKey, used }) {
   const now = nowSeconds();
-  const clientKey = await digest(env.SESSION_SECRET, "client:" + (request.headers.get("X-Real-IP") || challenge));
+  const clientKey = await digest(env.SESSION_SECRET, "client:" + (request.headers.get("CF-Connecting-IP") || challenge));
   env.DB.prepare("DELETE FROM login_codes WHERE issued<=?").run(now - 86400);
   return env.DB.prepare(
     `INSERT INTO login_codes(challenge,email,client_key,code_key,issued,used)

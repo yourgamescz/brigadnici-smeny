@@ -136,9 +136,9 @@ const settings = (extra) => ({
     return child;
   };
   const stop = async (child) => { log = ""; child.kill("SIGTERM"); return new Promise((resolve) => child.on("exit", resolve)); };
-  // Tohle dělá proxy: předá požadavek a doplní adresu návštěvníka.
+  // Tohle dělá Cloudflare: předá požadavek a doplní adresu návštěvníka.
   const ask = (path, body, headers = {}) => fetch(`http://127.0.0.1:${free}${path}`, { method: body ? "POST" : "GET",
-    headers: { "Content-Type": "application/json", Origin: env.APP_BASE_URL, "X-Real-IP": "192.0.2.7", ...headers }, body: body && JSON.stringify(body) });
+    headers: { "Content-Type": "application/json", Origin: env.APP_BASE_URL, "CF-Connecting-IP": "192.0.2.7", ...headers }, body: body && JSON.stringify(body) });
 
   // Prvního vedoucího přidá příkaz na serveru, i když aplikace zrovna běží.
   const boss = "vedouci@example.test", manager = (...args) => node(join(here, "add-manager.mjs"), env.DATABASE_PATH, ...args);
@@ -159,9 +159,9 @@ const settings = (extra) => ({
   const { revision, firstDay } = await roster();
   const saved = await ask("/api/schedule", { revision, action: "shift", day: firstDay, start: "08:00", end: "12:00" }, { cookie });
   assert.equal(saved.status, 200);
-  assert.doesNotMatch(log, /X-Real-IP/);
+  assert.doesNotMatch(log, /CF-Connecting-IP/);
   // Omezení podle adresy návštěvníka platí i za proxy.
-  const tries = await Promise.all(Array.from({ length: 61 }, (_, i) => ask("/api/trial/code", { email: `kdosi${i}@example.test` }, { "X-Real-IP": "192.0.2.9" })));
+  const tries = await Promise.all(Array.from({ length: 61 }, (_, i) => ask("/api/trial/code", { email: `kdosi${i}@example.test` }, { "CF-Connecting-IP": "192.0.2.9" })));
   assert.deepEqual([404, 429].map((status) => tries.filter((answer) => answer.status === status).length), [60, 1]);
 
   // Záloha za běhu, úklid starých a obnova.
