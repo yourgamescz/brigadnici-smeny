@@ -92,12 +92,12 @@ Vedoucí se přidávají a odebírají v aplikaci v části **Vedoucí**. Svůj 
 Posílají se přes Amazon SES, odesílatel je `brigadnici-smeny@yourgames.cz`. DigitalOcean porty 25, 465 a 587 na dropletech [ve výchozím stavu blokuje](https://docs.digitalocean.com/support/why-is-smtp-blocked/), SES ale nabízí [i port 2587](https://docs.aws.amazon.com/ses/latest/dg/smtp-connect.html).
 
 - V SES musí být ověřená doména `yourgames.cz` a účet nesmí být v režimu sandbox, jinak e-maily dojdou jen na ověřené adresy.
-- Přihlašovací údaje vytvoříš v konzoli SES v **SMTP settings → Create SMTP credentials**. [Běžné AWS klíče nefungují](https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials.html) a údaje platí jen pro jeden region. Udělej je zvlášť pro tuhle aplikaci, ať je jde kdykoli zrušit.
+- Přihlašovací údaje vytvoříš v konzoli SES v **SMTP settings → Create SMTP credentials**. Vyber variantu přes IAM, ne Mail Manager: ten má [jen porty 25 a 587](https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials-mail-manager.html), které droplet nepustí. [Běžné AWS klíče nefungují](https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials.html) a údaje platí jen pro jeden region. Udělej je zvlášť pro tuhle aplikaci, ať je jde kdykoli zrušit.
 
 Spojení z dropletu ověříš takhle:
 
 ```sh
-timeout 5 bash -c '</dev/tcp/email-smtp.eu-central-1.amazonaws.com/2587' && echo jde || echo blokované
+timeout 5 bash -c '</dev/tcp/email-smtp.eu-west-1.amazonaws.com/2587' && echo jde || echo blokované
 ```
 
 Když e-mail neodejde, důvod je v logu na řádku „přihlašovací kód se neodeslal“ nebo „e-mail se neodeslal“.
