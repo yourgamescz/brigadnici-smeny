@@ -77,7 +77,7 @@ Pro Ubuntu 24.04 s nainstalovaným `cloudflared`, příkazy spouštěj jako root
    cd /srv/brigadnici-smeny && sudo -u brigadnici node --disable-warning=ExperimentalWarning add-manager.mjs /var/lib/brigadnici-smeny/rozpis.sqlite E-MAIL "Jméno Příjmení"
    ```
 
-6. **Zveřejnění.** V Cloudflare v DNS smaž záznam A `brigadnici-smeny`, tunel si založí vlastní. Potom v **Networking → Tunnels** vyber tunel a v **Routes → Add route → Published application** nastav `brigadnici-smeny.yourgames.cz` na `http://127.0.0.1:8790`. Musí to být tunel v účtu, kde je doména `yourgames.cz`.
+6. **Zveřejnění.** V Cloudflare v DNS smaž záznam A `brigadnici-smeny`, tunel si založí vlastní. Potom v **Networking → Tunnels** vyber tunel a v **Routes → Add route → Published application** nastav `brigadnici-smeny.yourgames.cz` na `http://127.0.0.1:8790`. Použij stávající tunel, nový nezakládej: `cloudflared service install` na dropletu může rozbít ten, co běží. Když se záznam v DNS nevytvoří sám, přidej CNAME `brigadnici-smeny` na `ID-TUNELU.cfargotunnel.com` se zapnutou proxy.
 
 7. V DigitalOceanu zapni u dropletu **Backups → Daily**. Zálohy databáze výše leží na stejném disku, před ztrátou celého dropletu nechrání.
 

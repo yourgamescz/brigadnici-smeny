@@ -147,7 +147,10 @@ const settings = (extra) => ({
   assert.equal((await ask("/api/trial/code", { email: boss })).status, 404);
   for (const wrong of [["bez-zavinace", "Jana"], [boss, "123"], [boss]]) assert.throws(() => manager(...wrong));
   assert.match(manager(boss, "Jana Vedoucí"), /Hotovo/);
-  assert.equal((await ask("/prihlaseni")).status, 200);
+  const page = await ask("/prihlaseni");
+  assert.equal(page.status, 200);
+  // Rocket Loader v Cloudflare by jinak skripty odložil a formulář by šel odeslat bez nich.
+  for (const tag of (await page.text()).match(/<script[^>]*>/g)) assert.match(tag, /^<script data-cfasync="false" /);
   assert.equal((await ask("/api/schedule")).status, 401);
   assert.equal((await ask("/api/trial/code", { email: boss }, { Origin: "https://jinde.example.test" })).status, 403);
   const { challenge } = await (await ask("/api/trial/code", { email: boss })).json();
