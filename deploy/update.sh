@@ -16,7 +16,8 @@ undo() {
 systemctl start brigadnici-smeny-backup.service
 trap undo EXIT
 git pull -q --ff-only
-npm test >/dev/null
+# Testy schválně zkoušejí i výpadky, proto se jejich výpis ukáže, jen když neprojdou.
+output=$(npm test 2>&1) || { echo "$output" | tail -n 40 >&2; exit 1; }
 npm run -s build
 trap - EXIT
 
