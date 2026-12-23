@@ -1,6 +1,6 @@
 # Provoz na dropletu
 
-Aplikace běží jako služba `brigadnici-smeny` na `127.0.0.1:8790`. Ven ji s HTTPS vystavuje proxy (Nginx nebo Caddy).
+Adresa je https://brigadnici-smeny.yourgames.cz. Aplikace běží jako služba `brigadnici-smeny` na `127.0.0.1:8790`. Ven ji s HTTPS vystavuje proxy (Nginx nebo Caddy).
 
 | Co | Kde |
 | --- | --- |
@@ -44,7 +44,7 @@ Příkazy spouštěj jako root. Potřeba je Node.js 24 v `/usr/bin/node`, Git, `
    Caddy, certifikát si vyřídí sám:
 
    ```
-   smeny.example.cz {
+   brigadnici-smeny.yourgames.cz {
      encode zstd gzip
      reverse_proxy 127.0.0.1:8790 {
        header_up X-Real-IP {remote_host}
@@ -52,12 +52,12 @@ Příkazy spouštěj jako root. Potřeba je Node.js 24 v `/usr/bin/node`, Git, `
    }
    ```
 
-   Nginx, certifikát doplní `certbot --nginx -d smeny.example.cz`:
+   Nginx, certifikát doplní `certbot --nginx -d brigadnici-smeny.yourgames.cz`:
 
    ```nginx
    server {
      listen 80;
-     server_name smeny.example.cz;
+     server_name brigadnici-smeny.yourgames.cz;
      client_max_body_size 128k;
      gzip on;
      gzip_proxied any;
@@ -77,17 +77,16 @@ Příkazy spouštěj jako root. Potřeba je Node.js 24 v `/usr/bin/node`, Git, `
 
 ## E-maily
 
-DigitalOcean porty 25, 465 a 587 na dropletech [ve výchozím stavu blokuje](https://docs.digitalocean.com/support/why-is-smtp-blocked/). Z dropletu to ověříš takhle:
+Posílají se ze schránky `brigadnici-smeny@yourgames.cz` přes `smtp.seznam.cz`, port 465. DigitalOcean porty 25, 465 a 587 na dropletech [ve výchozím stavu blokuje](https://docs.digitalocean.com/support/why-is-smtp-blocked/). Z dropletu to ověříš takhle:
 
 ```sh
-nc -vz -w 5 smtp.example.cz 587
+timeout 5 bash -c '</dev/tcp/smtp.seznam.cz/465' && echo jde || echo blokované
 ```
 
-Když se spojení nepovede:
+Když je spojení blokované:
 
-1. Zkus port 2525, pokud ho poskytovatel schránky nabízí, a nastav `SMTP_PORT=2525`.
-2. Požádej podporu DigitalOceanu o odblokování.
-3. Vyplň `RESEND_API_KEY`. E-maily půjdou přes HTTPS a odesílatel zůstane stejný, doména se ale musí v Resendu ověřit v DNS.
+1. Požádej podporu DigitalOceanu o odblokování. Náhradní port 2525 Seznam nemá.
+2. Nebo vyplň `RESEND_API_KEY`. E-maily půjdou přes HTTPS a odesílatel zůstane stejný, doména se ale musí v Resendu ověřit v DNS.
 
 Když e-mail neodejde, důvod je v logu na řádku „přihlašovací kód se neodeslal“ nebo „e-mail se neodeslal“.
 
