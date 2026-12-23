@@ -1,0 +1,69 @@
+# AGENTS.md
+
+Pokyny pro AI agenty i lidi, kteří na projektu pracují. Pracovní verze, upravuj ji společně s kódem.
+
+## O co jde
+
+Plánování směn brigádníků YourGames: žádost o směnu → potvrzení vedoucím → docházka → schválení hodin → uzávěrka měsíce a Excel pro účetní. Dvě role: vedoucí a brigádník.
+
+**Principy plánování jsou dané a odladěné.** Neměň, kdo co smí, kdy vzniká směna ani jak se schvalují hodiny, pokud to není výslovně zadané.
+
+Technické řešení je naopak prototyp a postupně se mění. Cílem je vlastní droplet na DigitalOceanu, ne Cloudflare. Rozhodnutí a pořadí kroků jsou v [docs/AUDIT.md](docs/AUDIT.md).
+
+## Příkazy
+
+Vyžaduje Node.js 24. Balíčky se neinstalují.
+
+```sh
+node test.mjs    # sestaví aplikaci a spustí všechny testy
+node dev.mjs     # http://localhost:8787, vedoucí je vedouci@example.test
+```
+
+- Přihlašovací kódy a e-maily se lokálně vypisují do terminálu, ven se nic neposílá.
+- Aplikace se sestavuje při startu. Po změně kódu `dev.mjs` restartuj.
+- `PORT=8788 node dev.mjs` spustí druhé okno nad stejnou databází, třeba pro brigádníka.
+- Lokální data jsou v `dev.sqlite`, Git je ignoruje.
+
+## Kde co je
+
+| Soubor | Obsah |
+| --- | --- |
+| `worker/index.js` | směrování, přihlášení kódem, relace, registrační odkaz |
+| `worker/schedule.js` | načtení a uložení rozpisu, oprávnění k akcím, spuštění e-mailů |
+| `worker/planning.js` | pravidla směn, kapacita, brigádníci, co která role vidí |
+| `worker/months.js` | měsíční výkaz a uzávěrka |
+| `worker/notifications.js`, `worker/excel.js` | e-maily, export |
+| `web/shared.js`, `web/manager.js`, `web/worker.js`, `web/app.js` | společné funkce, pohled vedoucího, pohled brigádníka, ovládání a ukládání |
+| `web/login.js` | přihlášení i registrace |
+| `drizzle/` | SQL migrace, spouštějí se podle názvu |
+
+## Na co si dát pozor
+
+- **Soubory nejsou moduly.** `build.mjs` je spojí za sebe, takže sdílejí jeden globální prostor. Nepoužívej `import` a `export`, názvy musí být v rámci `worker/` a v rámci `web/` jedinečné. Nový soubor přidej do `build.mjs`.
+- **Celý rozpis je jeden JSON** v tabulce `schedules` s číslem verze. Každá změna musí jít přes `schedule()`, jinak obejde kontrolu souběhu a zámek uzavřených měsíců. Ukládání se má předělat, viz [docs/AUDIT.md](docs/AUDIT.md). Nové funkce na JSON zbytečně nevaž.
+- **Nová akce** potřebuje povolení pro roli v `schedule()`, pravidlo a hlášku v `web/app.js`.
+- **O oprávněních rozhoduje server.** Kontrola v prohlížeči je jen pro pohodlí. Kapacita, překryvy a konec směny jsou na obou stranách, měň je společně.
+- **`project()` určuje, co vidí brigádník.** Nesmí se tam dostat cizí e-maily, sazby, důvody absencí ani registrační odkaz.
+- **Texty od lidí** vkládej do HTML vždy přes `escapeText()`.
+- **Časy** jsou minuty od půlnoci, dny text `RRRR-MM-DD`, čas se počítá v pásmu Europe/Prague.
+- **Rok 2027** je zatím napevno na mnoha místech. Další nepřidávej.
+- **Hotovou migraci neupravuj**, přidej novou.
+- **Testovací brigádník** `preview` je pohled brigádníka u vedoucího. Zapisuje do stejného rozpisu, ale do Excelu se nepočítá.
+
+## Přihlášení a registrace
+
+- Přihlašuje se jen e-mailem a jednorázovým kódem. Hlavičkám od hostingu se nevěří.
+- Nový brigádník přichází přes `/registrace/<token>`. Přístup k rozpisu dostane až po schválení vedoucím.
+- Schválený e-mail se přes registraci normálně přihlásí. Neznámému e-mailu přihlášení řekne, ať požádá o registrační odkaz.
+
+## Texty a UX
+
+- Česky, tykat, krátké věty. Hláška má říct, co se stalo a co má člověk udělat.
+- Brigádník používá hlavně mobil. Každou jeho obrazovku zkontroluj na šířce 375 px.
+- Barvy ber z proměnných v `web/style.css`.
+
+## Než změnu odevzdáš
+
+1. `node test.mjs` musí projít. Ke změně pravidla nebo oprávnění přidej test.
+2. Změnu v rozhraní vyzkoušej v prohlížeči v obou rolích.
+3. Pracuj ve větvi a posílej malé změny. Klíče, databáze a `.env` do Gitu nepatří.
