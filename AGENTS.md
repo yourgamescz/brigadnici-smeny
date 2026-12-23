@@ -16,10 +16,11 @@ Vyžaduje Node.js 24. Balíčky se neinstalují.
 
 ```sh
 npm test         # sestaví aplikaci a spustí všechny testy
-npm run dev      # http://localhost:8787, vedoucí je vedouci@example.test
+npm run dev      # http://localhost:8787, v nové databázi je vedoucí vedouci@example.test
+npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do lokální databáze
 ```
 
-- Přihlašovací kódy a e-maily se lokálně vypisují do terminálu, ven se nic neposílá.
+- Přihlašovací kódy a e-maily se lokálně vypisují do terminálu. Když je v `.env` heslo ke schránce (vzor je `.env.example`), opravdu se posílají, kromě adres `@example.test` a podobných.
 - Aplikace se sestavuje při startu. Po změně kódu server restartuj.
 - `PORT=8788 npm run dev` spustí druhé okno nad stejnou databází, třeba pro brigádníka.
 - Lokální data jsou v `dev.sqlite`, Git je ignoruje.
@@ -38,6 +39,7 @@ npm run dev      # http://localhost:8787, vedoucí je vedouci@example.test
 | `web/shared.js`, `web/manager.js`, `web/worker.js`, `web/app.js` | společné funkce, pohled vedoucího, pohled brigádníka, ovládání a ukládání |
 | `web/login.js` | přihlášení i registrace |
 | `server.mjs`, `config.mjs`, `http.mjs` | provozní server a jeho nastavení |
+| `add-manager.mjs` | přidání vedoucího z příkazové řádky |
 | `mail.mjs` | odesílání e-mailů přes SMTP nebo Resend |
 | `backup.mjs`, `deploy/` | zálohy a soubory pro droplet, návod je v [docs/PROVOZ.md](docs/PROVOZ.md) |
 | `db.mjs`, `drizzle/` | otevření databáze a SQL migrace, spouštějí se podle názvu |
@@ -63,6 +65,8 @@ npm run dev      # http://localhost:8787, vedoucí je vedouci@example.test
 
 ## Přihlášení a registrace
 
+- Role je u člověka v tabulce `members`: `manager` (vedoucí), nebo `worker` (brigádník). Do nastavení serveru e-maily vedoucích nepatří.
+- Svoji roli, přihlašovací e-mail ani účet si vedoucí sám změnit nemůže, aby rozpis nezůstal bez vedoucího.
 - Přihlašuje se jen e-mailem a jednorázovým kódem. Hlavičkám od hostingu se nevěří.
 - Nový brigádník přichází přes `/registrace/<token>`. Přístup k rozpisu dostane až po schválení vedoucím.
 - Schválený e-mail se přes registraci normálně přihlásí. Neznámému e-mailu přihlášení řekne, ať požádá o registrační odkaz.
@@ -77,4 +81,4 @@ npm run dev      # http://localhost:8787, vedoucí je vedouci@example.test
 
 1. `npm test` musí projít, na GitHubu běží u každého pull requestu. Ke změně pravidla nebo oprávnění přidej test.
 2. Změnu v rozhraní vyzkoušej v prohlížeči v obou rolích.
-3. Pracuj ve větvi a posílej malé změny. Klíče, databáze a `.env` do Gitu nepatří.
+3. Pracuj ve větvi a posílej malé změny. `main` je produkce, droplet nasazuje z ní. Klíče, databáze a `.env` do Gitu nepatří.

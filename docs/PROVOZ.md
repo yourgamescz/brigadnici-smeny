@@ -1,6 +1,6 @@
 # Provoz na dropletu
 
-Adresa je https://brigadnici-smeny.yourgames.cz. Aplikace běží jako služba `brigadnici-smeny` na `127.0.0.1:8790`. Ven ji s HTTPS vystavuje proxy (Nginx nebo Caddy).
+Adresa je https://brigadnici-smeny.yourgames.cz. Aplikace běží jako služba `brigadnici-smeny` na `127.0.0.1:8790`. Ven ji s HTTPS vystavuje Caddy. Nasazuje se z větve `main`.
 
 | Co | Kde |
 | --- | --- |
@@ -12,81 +12,100 @@ Adresa je https://brigadnici-smeny.yourgames.cz. Aplikace běží jako služba `
 
 ## První instalace
 
-Příkazy spouštěj jako root. Potřeba je Node.js 24 v `/usr/bin/node`, Git, `curl` a `openssl`. Subdoména musí mít v DNS záznam A na adresu dropletu.
+Pro Ubuntu 24.04, příkazy spouštěj jako root. Každý blok vlož celý, při chybě se sám zastaví.
 
-1. Uživatel a kód. Repozitář je soukromý, droplet potřebuje vlastní klíč jen pro čtení (GitHub → Settings → Deploy keys).
+1. **DNS.** Záznam A pro `brigadnici-smeny` s adresou dropletu. V Cloudflare musí mít šedý mráček (DNS only). Přes oranžový by aplikace viděla místo návštěvníků adresy Cloudflare a omezení pokusů o přihlášení by blokovalo všechny najednou.
+
+2. **Programy a klíč ke GitHubu.**
 
    ```sh
-   adduser --system --group --no-create-home brigadnici
-   git clone git@github.com:yourgamescz/brigadnici-smeny.git /srv/brigadnici-smeny
-   cd /srv/brigadnici-smeny && npm test && npm run build
+   (
+   set -e
+   export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
+   curl -fsSL https://deb.nodesource.com/gpgkey/nodesource.gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/nodesource.gpg
+   echo "deb [signed-by=/usr/share/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
+   curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+   curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt -o /etc/apt/sources.list.d/caddy-stable.list
+   chmod 644 /usr/share/keyrings/nodesource.gpg /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
+   apt-get update -q
+   apt-get install -y nodejs caddy
+   mkdir -p -m 700 /root/.ssh
+   [ -e /root/.ssh/brigadnici-smeny ] || ssh-keygen -q -t ed25519 -N "" -C "droplet brigadnici-smeny" -f /root/.ssh/brigadnici-smeny
+   echo; echo "node $(node -v), caddy $(caddy version)"; echo "Klíč pro GitHub:"; cat /root/.ssh/brigadnici-smeny.pub
+   )
    ```
 
-2. Nastavení. Hesla vyplň přímo na serveru, neposílej je chatem ani e-mailem.
+   Vypsaný klíč vlož na GitHubu do **Settings → Deploy keys → Add deploy key**. Zápis nepovoluj, droplet jen čte.
+
+3. **Aplikace.** Stáhne kód, spustí testy a připraví nastavení i s náhodným `SESSION_SECRET`.
 
    ```sh
-   install -m 600 deploy/brigadnici-smeny.env.example /etc/brigadnici-smeny.env
-   openssl rand -hex 32
+   (
+   set -e
+   git clone -c core.sshCommand="ssh -i /root/.ssh/brigadnici-smeny -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" git@github.com:yourgamescz/brigadnici-smeny.git /srv/brigadnici-smeny
+   cd /srv/brigadnici-smeny
+   npm test >/dev/null
+   npm run -s build
+   id brigadnici >/dev/null 2>&1 || adduser --system --group --no-create-home brigadnici
+   [ -e /etc/brigadnici-smeny.env ] || install -m 600 deploy/brigadnici-smeny.env.example /etc/brigadnici-smeny.env
+   sed -i "s/^SESSION_SECRET=$/SESSION_SECRET=$(openssl rand -hex 32)/" /etc/brigadnici-smeny.env
+   cp deploy/*.service deploy/*.timer /etc/systemd/system/
+   systemctl daemon-reload
+   echo "Připraveno: $(git log -1 --format='%h %s')"
+   )
+   ```
+
+4. **Klíč k e-mailům.** Vyplň `RESEND_API_KEY`. Hesla a klíče piš jen sem, neposílej je chatem ani e-mailem.
+
+   ```sh
    nano /etc/brigadnici-smeny.env
    ```
 
-3. Služba a zálohy.
+5. **Spuštění.** Služba, zálohy, Caddy a otevření portů 80 a 443.
 
    ```sh
-   cp deploy/*.service deploy/*.timer /etc/systemd/system/
-   systemctl daemon-reload
+   (
+   set -e
+   cd /srv/brigadnici-smeny
    systemctl enable --now brigadnici-smeny brigadnici-smeny-backup.timer
-   systemctl start brigadnici-smeny-backup && journalctl -u brigadnici-smeny-backup -n 3
+   sleep 3
+   curl -fsS -o /dev/null http://127.0.0.1:8790/prihlaseni && echo "Aplikace běží"
+   systemctl start brigadnici-smeny-backup && echo "Záloha funguje"
+   cp deploy/Caddyfile /etc/caddy/Caddyfile
+   systemctl reload caddy
+   ufw allow 80/tcp
+   ufw allow 443/tcp
+   )
    ```
 
-4. Proxy podle toho, co na dropletu běží. Hlavička `X-Real-IP` je povinná, bez ní nefunguje omezení pokusů o přihlášení.
+   Když se něco zastaví, důvod ukáže `journalctl -u brigadnici-smeny -n 30`.
 
-   Caddy, certifikát si vyřídí sám:
+6. **První vedoucí.** Další už přidáš v aplikaci.
 
-   ```
-   brigadnici-smeny.yourgames.cz {
-     encode zstd gzip
-     reverse_proxy 127.0.0.1:8790 {
-       header_up X-Real-IP {remote_host}
-     }
-   }
+   ```sh
+   cd /srv/brigadnici-smeny && sudo -u brigadnici node --disable-warning=ExperimentalWarning add-manager.mjs /var/lib/brigadnici-smeny/rozpis.sqlite E-MAIL "Jméno Příjmení"
    ```
 
-   Nginx, certifikát doplní `certbot --nginx -d brigadnici-smeny.yourgames.cz`:
+7. V DigitalOceanu zapni u dropletu **Backups → Daily**. Zálohy databáze výše leží na stejném disku, před ztrátou celého dropletu nechrání.
 
-   ```nginx
-   server {
-     listen 80;
-     server_name brigadnici-smeny.yourgames.cz;
-     client_max_body_size 128k;
-     gzip on;
-     gzip_proxied any;
-     gzip_types application/json text/css text/javascript;
-     proxy_set_header Host $host;
-     proxy_set_header X-Real-IP $remote_addr;
+8. Přihlas se na https://brigadnici-smeny.yourgames.cz jako vedoucí. Tím se ověří HTTPS, databáze i e-maily.
 
-     location / { proxy_pass http://127.0.0.1:8790; }
-     # Registrační odkaz nepatří do logu.
-     location /registrace/ { access_log off; proxy_pass http://127.0.0.1:8790; }
-   }
-   ```
+## Vedoucí
 
-5. V DigitalOceanu zapni u dropletu **Backups → Daily**. Zálohy databáze výše leží na stejném disku, před ztrátou celého dropletu nechrání.
-
-6. Přihlas se jako vedoucí. Tím se ověří HTTPS, databáze i e-maily.
+Vedoucí se přidávají a odebírají v aplikaci v části **Vedoucí**. Svůj vlastní účet si nikdo změnit nemůže, aby nezůstal rozpis bez vedoucího. Když se vedoucí nedostane ke svému e-mailu, přidej nový příkazem z kroku 6. Když ten e-mail už v rozpisu je, dostane roli vedoucího.
 
 ## E-maily
 
-Posílají se ze schránky `brigadnici-smeny@yourgames.cz` přes `smtp.seznam.cz`, port 465. DigitalOcean porty 25, 465 a 587 na dropletech [ve výchozím stavu blokuje](https://docs.digitalocean.com/support/why-is-smtp-blocked/). Z dropletu to ověříš takhle:
+Odesílatel je `brigadnici-smeny@yourgames.cz`, schránka je u Seznamu. DigitalOcean porty 25, 465 a 587 na dropletech [ve výchozím stavu blokuje](https://docs.digitalocean.com/support/why-is-smtp-blocked/) a Seznam jiný port nenabízí. Z dropletu se proto posílá přes Resend:
+
+1. V Resendu přidej doménu `yourgames.cz` a do DNS vlož [záznamy, které vypíše](https://resend.com/docs/knowledge-base/cloudflare). Jsou na jménech `send` a `resend._domainkey`, stávající záznamy pro poštu neměň.
+2. Vytvoř klíč jen s právem odesílat a vlož ho do `RESEND_API_KEY`.
+
+Kdyby podpora DigitalOceanu porty odblokovala, stačí `RESEND_API_KEY` vymazat, vyplnit `SMTP_PASSWORD` a službu restartovat. Spojení ověříš takhle:
 
 ```sh
 timeout 5 bash -c '</dev/tcp/smtp.seznam.cz/465' && echo jde || echo blokované
 ```
-
-Když je spojení blokované:
-
-1. Požádej podporu DigitalOceanu o odblokování. Náhradní port 2525 Seznam nemá.
-2. Nebo vyplň `RESEND_API_KEY`. E-maily půjdou přes HTTPS a odesílatel zůstane stejný, doména se ale musí v Resendu ověřit v DNS.
 
 Když e-mail neodejde, důvod je v logu na řádku „přihlašovací kód se neodeslal“ nebo „e-mail se neodeslal“.
 

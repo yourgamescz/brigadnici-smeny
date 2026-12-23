@@ -16,7 +16,8 @@ async function rehearsal(env, actor, data) {
     if (data.action === "register") Object.assign(next,{stage:"pending",id:crypto.randomUUID()});
     if (data.action === "approveRegistration") next.stage = "approved";
     setSetting(env.DB,"rehearsal",JSON.stringify(next));
-    return {state:next, notice:next.stage === "new" ? null : {id:next.id ?? state.id, approved:next.stage === "approved"}};
+    return {state:next, notice:next.stage === "new" ? null : {id:next.id ?? state.id, approved:next.stage === "approved",
+      to:[actor.email], replyTo:actor.email}};
   });
   if (response) return response;
   const notification = notice ? await notifyRegistration(env,notice,true) : undefined;

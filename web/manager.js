@@ -23,25 +23,47 @@ function monthPanel() {
     </details>`;
 }
 
-let teamOpen=false;
+let teamOpen=false, managersOpen=false;
 function personLabel(item) {
   const who=item.worker||item.absent;
   if(!who) return "";
   const person=state.members?.find(p=>p.id===who);
-  return person ? escapeText(person.name)+" · " : who==="preview" && state.members?.length ? "Test · " : "";
+  return person ? escapeText(person.name)+" · " : who==="preview" && state.members?.some(p=>!isManager(p)) ? "Test · " : "";
 }
+const isManager = (person) => person.role==="manager";
 function nameChip(person) {
   const color=person.group==="girls"?"red":person.group==="boys"?"blue":"neutral";
   return `<span class="nov-chip ${color}" title="${escapeText(person.name||"Čeká na jméno")}">${escapeText(person.name||"Čeká na jméno")}</span>`;
+}
+function managerForm(person) {
+  const self=person.id===state.account;
+  return `<form class="inline member-form" data-action="editMember" data-id="${person.id}">
+    <label>E-mail<input type="email" name="email" maxlength="254" autocomplete="off" value="${escapeText(person.email)}" ${self?"readonly":"required"}></label>
+    <label>Jméno<input name="name" maxlength="80" autocomplete="off" value="${escapeText(person.name)}" ${person.name?"required":""}></label>
+    ${self?"":roleField("manager")}
+    <button class="primary">Uložit změny</button></form>
+    ${self?'<p class="hint">Svůj e-mail a roli si změnit nemůžeš, musí to udělat jiný vedoucí.</p>':""}`;
+}
+function roleField(role="worker") {
+  return `<label>Role<select name="role"><option value="worker" ${role==="worker"?"selected":""}>Brigádník</option><option value="manager" ${role==="manager"?"selected":""}>Vedoucí</option></select></label>`;
+}
+function managersPanel() {
+  const people=(state.members||[]).filter(isManager);
+  return `<details class="panel team" ${managersOpen?"open":""} data-managers><summary>Vedoucí · ${people.filter(p=>p.active).length}</summary>
+    <p class="hint">Vedoucí vidí celý rozpis včetně e-mailů a sazeb a chodí mu upozornění. Dalšího přidáš ve Správě brigádníků s rolí Vedoucí.</p>
+    ${people.map(p=>`<details class="member"><summary>${escapeText(p.name||p.email)}${p.id===state.account?" · ty":p.active?"":" · v archivu"}</summary>
+      ${managerForm(p)}
+      ${p.id===state.account?"":`<div class="row">${button(p.active?"archive":"restore",p.id,p.active?"Archivovat":"Obnovit z archivu")}</div>`}</details>`).join("")}</details>`;
 }
 function memberForm(person) {
   return `<form class="inline member-form" data-action="${person?"editMember":"addMember"}" data-id="${person?.id||""}">
     <label>E-mail<input type="email" name="email" maxlength="254" autocomplete="off" value="${escapeText(person?.email)}" required></label>
     <label>Jméno${person?.name?"":" (nepovinné)"}<input name="name" maxlength="80" autocomplete="off" value="${escapeText(person?.name)}" ${person?.name?"required":""}></label>
+    ${roleField()}
     <label>Zařazení<select name="group"><option value="">Bez zařazení</option><option value="girls" ${person?.group==="girls"?"selected":""}>Holka</option><option value="boys" ${person?.group==="boys"?"selected":""}>Kluk</option></select></label>
     <label>Interní sazba (Kč/h)<input type="number" name="hourlyRate" min="0.01" max="100000" step="0.01" value="${escapeText(person?.hourlyRate)}"></label>
     <label>Nová sazba platí od<input type="date" name="rateFrom" min="${state.firstDay}" max="${state.lastDay}"></label>
-    <button class="primary">${person?"Uložit změny":"Přidat brigádníka"}</button></form>`;
+    <button class="primary">${person?"Uložit změny":"Přidat"}</button></form>`;
 }
 function registrationPanel() {
   const requests=state.registrations||[];
@@ -120,7 +142,7 @@ function monthlyPeople(shifts) {
     ...(state.requests||[]).filter(row=>row.day.startsWith(month+"-")&&row.status==="approved").map(row=>row.worker),
     ...(state.outcomes||[]).filter(row=>row.day.startsWith(month+"-")).map(row=>row.worker)
   ]);
-  const people=(state.members||[]).filter(person=>person.active||relevant.has(person.id));
+  const people=(state.members||[]).filter(person=>person.active&&!isManager(person)||relevant.has(person.id));
   const rows=rankedPeople(shifts,people);
   const numberCell=(value,alert=false)=>`<td class="${alert?"counter-alert":""}">${value}</td>`;
   return `<section class="panel manager-monthly-people" aria-labelledby="team-month-heading">
@@ -145,7 +167,7 @@ function monthlyPeople(shifts) {
     </section>`;
 }
 function teamPanel(shifts) {
-  const people=state.members||[];
+  const people=(state.members||[]).filter(person=>!isManager(person));
   const card=p=>{
     const own=shifts.filter(s=>s.worker===p.id);
     const unused=![...state.shifts,...state.availability,...(state.requests||[]),...(state.outcomes||[])].some(s=>s.worker===p.id || s.absent===p.id);
@@ -208,7 +230,7 @@ function weekPanel() {
     <form data-action="weekCapacity">${capHeader}${state.capacity.week.map((pair,i)=>capacityFields(weekdays[i],pair)).join("")}
     <button class="primary">Uložit týdenní kapacitu</button></form></details>`;
 }
-const archivedWorker = (id) => state.members?.some(person => person.id === id && person.active === false);
+const archivedWorker = (id) => state.members?.some(person => person.id === id && (person.active === false || isManager(person)));
 const pendingAvailability = () => state.availability.filter(a => !locked(a.day) && !archivedWorker(a.worker));
 
 function upcomingPanel() {
@@ -515,6 +537,6 @@ function managerPage(heading, shifts, slots, planned) {
     ${dayApplicants(slots,planned)}
     ${groupedDayShifts(shifts)}
     ${locked()?"":`<details><summary>Přidat volnou směnu</summary>${timeForm("shift","Přidat volnou směnu")}</details>`}</section></div>
-    <div class="manager-settings">${weekPanel()}${requestHistory()}${monthPanel()}${teamPanel(planned)}</div>
+    <div class="manager-settings">${weekPanel()}${requestHistory()}${monthPanel()}${teamPanel(planned)}${managersPanel()}</div>
     ${monthlyPeople(planned)}`;
 }

@@ -38,8 +38,10 @@ async function schedule(env, actor, data) {
   return reply({...project(plan,actor),revision,notification});
 }
 
-const staffMember = (plan, actor) => plan.members.find(person => person.active && person.id === actor.id && person.version === actor.version);
 const isStaff = (actor) => !actor.manager && !actor.preview && !actor.applicant;
+// Checked again inside the transaction, the role may have changed since the request came.
+const currentUser = (plan, actor) => plan.members.find(person => person.active && person.id === actor.account &&
+  person.version === actor.version && person.role === (isStaff(actor) ? "worker" : "manager"));
 const waitingRoom = (plan, actor, revision) => reply({
   registration:plan.registrations.some(request => request.email === actor.applicant) ? "pending" : "new",
   canManage:false,revision
@@ -48,11 +50,9 @@ const canApply = (env, plan, actor) => env.SELF_REGISTRATION === "yes" && !plan.
 
 function view(env, plan, actor, revision) {
   if (actor.applicant) return canApply(env,plan,actor) ? waitingRoom(plan,actor,revision) : forbidden();
-  if (isStaff(actor)) {
-    const member = staffMember(plan,actor);
-    if (!member) return forbidden();
-    if (!member.name) return reply({role:"worker",canManage:false,needsName:true,revision});
-  }
+  const user = currentUser(plan,actor);
+  if (!user) return forbidden();
+  if (isStaff(actor) && !user.name) return reply({role:"worker",canManage:false,needsName:true,revision});
   return reply({...project(plan,actor),revision});
 }
 
@@ -60,9 +60,9 @@ function view(env, plan, actor, revision) {
 // otherwise {notify}, a function that sends the related e-mails after saving.
 function handle(env, plan, actor, data, revision, changedAt) {
   if (actor.applicant) return register(env,plan,actor,data,revision);
-  const member = isStaff(actor) ? staffMember(plan,actor) : null;
-  if (isStaff(actor) && !member) return forbidden();
-  if (member && !member.name) return completeProfile(member,data);
+  const user = currentUser(plan,actor);
+  if (!user) return forbidden();
+  if (isStaff(actor) && !user.name) return completeProfile(user,data);
 
   if (!(actor.manager ? managerActions : workerActions).includes(data.action)) return forbidden();
   if (outdated(data,revision,changedAt)) return stale();
@@ -97,7 +97,7 @@ function register(env, plan, actor, data, revision) {
   if (!validName(name)) return invalid("Vyplň jméno bez e-mailové adresy.");
   const request = {id:crypto.randomUUID(),name,email:actor.applicant};
   plan.registrations.push(request);
-  return {notify:() => notifyRegistration(env,{id:request.id,approved:false})};
+  return {notify:() => notifyRegistration(env,{id:request.id,approved:false,to:managerEmails(plan),replyTo:managerEmails(plan)[0]})};
 }
 
 function completeProfile(member, data) {
@@ -116,13 +116,13 @@ function ownsRecord(plan, actor, {action,id}) {
   return true;
 }
 
-function decideRegistration(env, plan, {action,id}) {
+function decideRegistration(env, plan, actor, {action,id}) {
   const index = plan.registrations.findIndex(request => request.id === id);
   if (index < 0) return stale();
   const [{name,email}] = plan.registrations.splice(index,1);
   if (action === "rejectRegistration") return {};
-  const error = manage(plan,{action:"addMember",name,email},env);
-  return error ? invalid(error) : {notify:() => notifyRegistration(env,{id,approved:true,email})};
+  const error = manage(plan,{action:"addMember",name,email},actor);
+  return error ? invalid(error) : {notify:() => notifyRegistration(env,{id,approved:true,to:[email],replyTo:managerEmails(plan)[0]})};
 }
 
 function addAvailability(env, plan, actor, data) {
@@ -154,7 +154,7 @@ function approveAvailability(env, plan, actor, {entries}) {
 
 function apply(env, plan, actor, data) {
   const {action,id} = data;
-  if (action === "approveRegistration" || action === "rejectRegistration") return decideRegistration(env,plan,data);
+  if (action === "approveRegistration" || action === "rejectRegistration") return decideRegistration(env,plan,actor,data);
   if (action === "rotateInvite") {
     if (!registrationEnabled(env)) return invalid("Registrace zatím není na serveru zapnutá.");
     plan.invite = inviteToken();
@@ -163,7 +163,7 @@ function apply(env, plan, actor, data) {
   if (action === "availability") return addAvailability(env,plan,actor,data);
   if (action === "approve") return approveAvailability(env,plan,actor,data);
   const error = ["weekCapacity","dayCapacity","resetCapacity","setDayClosed"].includes(action) ? setCapacity(plan,data)
-    : teamActions.includes(action) ? manage(plan,data,env)
+    : teamActions.includes(action) ? manage(plan,data,actor)
     : change(plan,data,actor);
   if (error) return invalid(error);
 

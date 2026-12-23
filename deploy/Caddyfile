@@ -1,0 +1,8 @@
+# Na dropletu patří do /etc/caddy/Caddyfile. Certifikát si Caddy vyřídí a obnovuje sám.
+brigadnici-smeny.yourgames.cz {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8790 {
+		# Podle téhle adresy se omezují pokusy o přihlášení.
+		header_up X-Real-IP {remote_host}
+	}
+}

@@ -17,7 +17,7 @@ function transaction(db, mode, work) {
 const weekRecord = "week";
 const getSetting = (db, key) => db.prepare("SELECT value FROM settings WHERE key=?").get(key)?.value;
 const setSetting = (db, key, value) => upsert(db, "settings", "key", {key, value:String(value)});
-const findMember = (db, email) => db.prepare("SELECT id,name,email,active,version FROM members WHERE email=?").get(email);
+const findMember = (db, email) => db.prepare("SELECT id,name,email,role,active,version FROM members WHERE email=?").get(email);
 const findRegistration = (db, email) => db.prepare("SELECT id FROM registrations WHERE email=?").get(email);
 
 function upsert(db, table, key, row) {
@@ -36,8 +36,8 @@ const slotFrom = row => ({day:row.day, start:row.start_minute, end:row.end_minut
 const recordTables = {
   members:{
     table:"members",
-    toRow:p => ({id:p.id, name:p.name, email:p.email, team:p.group, hourly_rate:p.hourlyRate, active:Number(p.active), version:p.version}),
-    fromRow:r => ({id:r.id, name:r.name, email:r.email, group:r.team, hourlyRate:r.hourly_rate, active:Boolean(r.active), version:r.version}),
+    toRow:p => ({id:p.id, name:p.name, email:p.email, role:p.role, team:p.group, hourly_rate:p.hourlyRate, active:Number(p.active), version:p.version}),
+    fromRow:r => ({id:r.id, name:r.name, email:r.email, role:r.role, group:r.team, hourlyRate:r.hourly_rate, active:Boolean(r.active), version:r.version}),
     children:{
       field:"rateHistory", table:"member_rates", parent:"member_id", order:"from_day",
       toRow:({from, rate}) => ({from_day:from, rate}),

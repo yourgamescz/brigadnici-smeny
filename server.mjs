@@ -2,7 +2,7 @@
 // Aplikaci předem sestaví "npm run build".
 import { createServer } from "node:http";
 import { readConfig } from "./config.mjs";
-import { openDatabase } from "./db.mjs";
+import { countManagers, openDatabase } from "./db.mjs";
 import { respond } from "./http.mjs";
 import { createMailer } from "./mail.mjs";
 import worker from "./dist/server/index.js";
@@ -16,6 +16,8 @@ try {
 }
 const db = openDatabase(config.database);
 const env = { ...config.app, DB: db, sendMail: createMailer(config.mail) };
+
+if (!countManagers(db)) console.error("Rozpis · zatím tu není žádný vedoucí, přidej ho podle docs/PROVOZ.md");
 
 let warned = false;
 const server = createServer((req, res) => {

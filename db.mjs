@@ -26,3 +26,26 @@ export function openDatabase(path) {
   migrate(db);
   return db;
 }
+
+export const countManagers = (db) =>
+  db.prepare("SELECT COUNT(*) AS count FROM members WHERE role='manager' AND active=1").get().count;
+
+// První vedoucí se přidává ze serveru, další už v aplikaci. Člověku, který v databázi je, změní roli a obnoví přístup.
+export function addManager(db, { email, name }) {
+  const address = email?.trim().toLowerCase() ?? "", label = name?.trim() ?? "";
+  if (address.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error("Zadej platný e-mail.");
+  if (label.length > 80 || !/\p{L}/u.test(label) || label.includes("@")) throw new Error("Zadej jméno bez e-mailové adresy (nejvýše 80 znaků).");
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.exec("UPDATE settings SET value=CAST(value+1 AS TEXT) WHERE key='revision'");
+    db.prepare("DELETE FROM registrations WHERE email=?").run(address);
+    db.prepare(`INSERT INTO members(id,name,email,role,active,version,revision)
+      VALUES(?,?,?,'manager',1,1,(SELECT CAST(value AS INTEGER) FROM settings WHERE key='revision'))
+      ON CONFLICT(email) DO UPDATE SET name=excluded.name,role='manager',active=1,version=version+1,revision=excluded.revision`)
+      .run(crypto.randomUUID(), label, address);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}

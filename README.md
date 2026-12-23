@@ -24,7 +24,7 @@ Test sestaví aplikaci a používá dočasnou databázi v paměti. E-maily zachy
 npm run dev
 ```
 
-Aplikace běží na http://localhost:8787, vedoucí se přihlašuje jako `vedouci@example.test`. Kódy a ostatní e-maily se vypisují do terminálu, ven se nic neposílá.
+Aplikace běží na http://localhost:8787, vedoucí se přihlašuje jako `vedouci@example.test`. Vlastní účet vedoucího přidáš přes `npm run vedouci -- <e-mail> "<Jméno>"`. Kódy a ostatní e-maily se vypisují do terminálu. Když chceš e-maily opravdu posílat, zkopíruj `.env.example` do `.env` a doplň heslo.
 
 ## Přihlášení a registrace
 

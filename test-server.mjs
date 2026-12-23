@@ -110,14 +110,14 @@ const mail = { to: "petr@example.test", replyTo: "vedouci@example.test", key: "x
 }
 
 const settings = (extra) => ({
-  APP_BASE_URL: "https://smeny.example.test", SESSION_SECRET: "x".repeat(40), MANAGER_EMAIL: "vedouci@example.test", MAIL_FROM: "smeny@example.test",
+  APP_BASE_URL: "https://smeny.example.test", SESSION_SECRET: "x".repeat(40), MAIL_FROM: "smeny@example.test",
   DATABASE_PATH: file("rozpis.sqlite"), SMTP_HOST: "localhost", SMTP_USER: "robot", SMTP_PASSWORD: "tajné heslo",
   STAFF_LOGIN_ENABLED: "yes", SELF_REGISTRATION: "yes", ...extra,
 });
 {
   assert.equal(readConfig(settings()).mail.smtp.port, 587);
   assert.equal(readConfig(settings({ RESEND_API_KEY: "k", SMTP_HOST: "" })).mail.resend.apiKey, "k");
-  assert.throws(() => readConfig({}), /APP_BASE_URL.*SESSION_SECRET.*MANAGER_EMAIL.*MAIL_FROM.*DATABASE_PATH.*SMTP_HOST/);
+  assert.throws(() => readConfig({}), /APP_BASE_URL.*SESSION_SECRET.*DATABASE_PATH.*MAIL_FROM.*SMTP_HOST/);
   for (const wrong of [{ APP_BASE_URL: "http://smeny.example.test" }, { APP_BASE_URL: "https://smeny.example.test/x" }, { SESSION_SECRET: "krátké" }, { SMTP_PORT: "abc" }]) {
     assert.throws(() => readConfig(settings(wrong)), (error) => !error.message.includes("krátké"));
   }
@@ -140,11 +140,17 @@ const settings = (extra) => ({
   const ask = (path, body, headers = {}) => fetch(`http://127.0.0.1:${free}${path}`, { method: body ? "POST" : "GET",
     headers: { "Content-Type": "application/json", Origin: env.APP_BASE_URL, "X-Real-IP": "192.0.2.7", ...headers }, body: body && JSON.stringify(body) });
 
+  // Prvního vedoucího přidá příkaz na serveru, i když aplikace zrovna běží.
+  const boss = "vedouci@example.test", manager = (...args) => node(join(here, "add-manager.mjs"), env.DATABASE_PATH, ...args);
   let server = await start();
+  assert.match(log, /není žádný vedoucí/);
+  assert.equal((await ask("/api/trial/code", { email: boss })).status, 404);
+  for (const wrong of [["bez-zavinace", "Jana"], [boss, "123"], [boss]]) assert.throws(() => manager(...wrong));
+  assert.match(manager(boss, "Jana Vedoucí"), /Hotovo/);
   assert.equal((await ask("/prihlaseni")).status, 200);
   assert.equal((await ask("/api/schedule")).status, 401);
-  assert.equal((await ask("/api/trial/code", { email: env.MANAGER_EMAIL }, { Origin: "https://jinde.example.test" })).status, 403);
-  const { challenge } = await (await ask("/api/trial/code", { email: env.MANAGER_EMAIL })).json();
+  assert.equal((await ask("/api/trial/code", { email: boss }, { Origin: "https://jinde.example.test" })).status, 403);
+  const { challenge } = await (await ask("/api/trial/code", { email: boss })).json();
   const code = read(inbox.at(-1)).text.match(/\d{6}/)[0];
   const signed = await ask("/api/trial/verify", { challenge, code });
   assert.match(signed.headers.get("set-cookie"), /^__Host-roster-trial=.*Secure; HttpOnly/);

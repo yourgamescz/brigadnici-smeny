@@ -25,8 +25,6 @@ function randomCode() {
 
 const normalizeEmail = (value) => typeof value === "string" ? value.trim().toLowerCase() : "";
 const validEmail = (email) => email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-const isManager = (env, email) => Boolean(email) &&
-  [env.MANAGER_EMAIL, env.ROSTER_SECONDARY_EMAIL].some((value) => normalizeEmail(value) === email);
 
 const registrationEnabled = (env) => env.STAFF_LOGIN_ENABLED === "yes" && env.SELF_REGISTRATION === "yes";
 function validInvite(env, token) {
@@ -42,7 +40,8 @@ function inviteToken() {
 async function requestCode(env, request, data, trial) {
   const email = normalizeEmail(data.email);
   if (!validEmail(email)) return reply({ error: "Zadej platný e-mail." }, 400);
-  if (isManager(env, email)) return issue(env, request, email, true);
+  const member = findMember(env.DB, email);
+  if (member?.role === "manager" && member.active) return issue(env, request, email, true);
   if (trial) return refuse(env, request, { error: "Zkoušku si může projít jen vedoucí." }, 403);
   const invited = data.invite !== undefined;
   if (invited && !validInvite(env, data.invite)) {
@@ -51,7 +50,6 @@ async function requestCode(env, request, data, trial) {
   if (env.STAFF_LOGIN_ENABLED !== "yes") {
     return refuse(env, request, { error: "Přihlášení brigádníků zatím není zapnuté. Ozvi se vedoucímu." }, 403);
   }
-  const member = findMember(env.DB, email);
   if (member && !member.active) {
     return refuse(env, request, { error: "Tvůj účet je teď v archivu. Ozvi se vedoucímu, může ho obnovit." }, 403);
   }
@@ -114,7 +112,7 @@ async function issue(env, request, email, registered) {
   return reply({ challenge, registered });
 }
 
-// A session belongs to a verified e-mail. Its subject ends it when the member is archived or gets another e-mail.
+// A session belongs to a verified e-mail. Its subject ends it when the person is archived, gets another e-mail or another role.
 const memberSubject = (member) => member.id + ":" + member.version;
 
 async function verify(env, challenge, code) {
@@ -130,7 +128,7 @@ async function verify(env, challenge, code) {
   if (!claim?.used) return reply({ error: "Kód není správný nebo už vypršel." }, 400);
   const { email } = claim;
   const member = findMember(env.DB, email);
-  const subject = isManager(env, email) ? "manager" : member ? memberSubject(member) : "applicant";
+  const subject = member ? memberSubject(member) : "applicant";
   const token = crypto.randomUUID() + crypto.randomUUID();
   const sessionKey = await digest(env.SESSION_SECRET, "session:" + token);
   env.DB.prepare("DELETE FROM sessions WHERE expires<=?").run(now);
@@ -152,22 +150,21 @@ function authorize(env, session, { mine, trial }) {
   const expired = () => ({ denied: reply({ error: "Přihlas se znovu." }, 401) });
   if (!session) return expired();
   const { email, subject } = session;
-  if (isManager(env, email)) {
-    if (trial) return { actor: { manager: !mine } };
-    return { actor: { manager: !mine, preview: mine, id: "preview" } };
-  }
-  if (trial || !mine || env.STAFF_LOGIN_ENABLED !== "yes") return { denied: forbidden() };
   const member = findMember(env.DB, email);
-  if (member) {
-    if (!member.active) return { denied: forbidden() };
-    // An approved applicant keeps the session. Version 1 means nothing has been revoked since approval.
-    if (subject !== memberSubject(member) && !(subject === "applicant" && member.version === 1)) return expired();
-    return { actor: { manager: false, preview: false, id: member.id, version: member.version,
-      limitWindow: env.TEST_SKIP_AVAILABILITY_WINDOW !== "yes" } };
+  const manager = member?.role === "manager";
+  if (!manager && (trial || !mine || env.STAFF_LOGIN_ENABLED !== "yes")) return { denied: forbidden() };
+  if (!member) {
+    if (subject !== "applicant") return expired();
+    return registrationEnabled(env) ? { actor: { applicant: email } } : { denied: forbidden() };
   }
-  if (subject !== "applicant") return expired();
-  if (!registrationEnabled(env)) return { denied: forbidden() };
-  return { actor: { applicant: email } };
+  if (!member.active) return { denied: forbidden() };
+  // An approved applicant keeps the session. Version 1 means nothing has been revoked since approval.
+  if (subject !== memberSubject(member) && !(subject === "applicant" && member.version === 1)) return expired();
+  const account = { account: member.id, version: member.version };
+  if (!manager) return { actor: { manager: false, preview: false, id: member.id, ...account,
+    limitWindow: env.TEST_SKIP_AVAILABILITY_WINDOW !== "yes" } };
+  if (trial) return { actor: { manager: !mine, email } };
+  return { actor: { manager: !mine, preview: mine, id: "preview", ...account } };
 }
 
 const routes = new Map([
@@ -222,7 +219,7 @@ async function handleRequest(request, env) {
   if (!registration && !["/api/mine","/api/schedule", "/api/trial/code", "/api/trial/verify", "/api/trial/session"].includes(url.pathname)) {
     return reply({ error: "Stránka nebyla nalezena." }, 404);
   }
-  if (!env.SESSION_SECRET || !env.sendMail || !env.DB || !normalizeEmail(env.MANAGER_EMAIL)) return failure();
+  if (!env.SESSION_SECRET || !env.sendMail || !env.DB) return failure();
   if (registration) {
     return validInvite(env, registration[1])
       ? page("register.html") : page("invite-invalid.html", "text/html", 404);

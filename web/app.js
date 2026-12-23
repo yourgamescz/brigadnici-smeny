@@ -171,7 +171,11 @@ async function sync(data,{applyRemote=false}={}) {
         sharedTime={start:"",end:""};
       }
       if(data?.action==="approve") reviewing=true;
-      if(["addMember","editMember","archive","restore","deleteMember","rotateInvite"].includes(data?.action)) teamOpen=true;
+      if(["addMember","editMember","archive","restore","deleteMember","rotateInvite"].includes(data?.action)) {
+        const manager=data.role==="manager"||state.members.some(person=>person.id===data.id&&isManager(person));
+        if(manager) managersOpen=true;
+        else teamOpen=true;
+      }
       for(const id of edits.keys()) if(!result.availability.some(a=>a.id===id)) edits.delete(id);
       if(data?.action==="closeMonth"||data?.action==="reopenMonth") reportOpen=true;
       state=result;
@@ -228,6 +232,7 @@ async function sync(data,{applyRemote=false}={}) {
 }
 view.addEventListener("toggle",event=>{
   if(event.target.matches?.(".monthly") && event.target.isConnected) reportOpen=event.target.open;
+  else if(event.target.matches?.("[data-managers]") && event.target.isConnected) managersOpen=event.target.open;
   else if(event.target.matches?.(".team") && event.target.isConnected) teamOpen=event.target.open;
   if(event.target.matches?.(".worker-corrections") && event.target.isConnected)
     openAttendanceCorrections.set(month,event.target.open);
@@ -481,6 +486,8 @@ view.addEventListener("submit",event=>{
     if(slot && packingOverLimit({...slot,duty:values.duty}) &&
        !confirm("Touto směnou překročíš kapacitu balení. Přesto ji potvrdit?"))return;
   }
+  if(values.role==="manager" && !state.members.some(person=>person.id===id&&isManager(person)) &&
+     !confirm("Dát roli Vedoucí pro "+values.email+"? Uvidí celý rozpis včetně e-mailů a sazeb a bude ho moct měnit."))return;
   save({action,id,day:f.dataset.date||selectedDay,...values});
 });
 document.addEventListener("visibilitychange",()=>sync());

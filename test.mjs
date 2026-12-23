@@ -2,7 +2,7 @@ import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 import { assets } from "./build.mjs";
-import { migrate } from "./db.mjs";
+import { addManager, migrate } from "./db.mjs";
 
 const {default:worker} = await import("./dist/server/index.js");
 const RealDate = Date;
@@ -14,12 +14,15 @@ globalThis.Date = class extends RealDate {
 const db = new DatabaseSync(":memory:");
 db.exec("PRAGMA foreign_keys=ON");
 migrate(db);
+const boss="trial@example.invalid", second="account@example.invalid";
+addManager(db,{email:" Trial@example.invalid ",name:"Vedoucí"});
+const workers=plan=>plan.members.filter(person=>person.role==="worker");
 // Every test replaces fetch to catch the messages.
 async function sendMail({to,replyTo,subject,text,key}) {
   const response=await globalThis.fetch("mail",{headers:{"Idempotency-Key":key},body:JSON.stringify({to:[to],reply_to:replyTo,subject,text})});
   if(!response.ok) throw new Error("Odesílatel odpověděl "+response.status);
 }
-const env={DB:db,TEST_SKIP_AVAILABILITY_WINDOW:"yes",ROSTER_SECONDARY_EMAIL:"account@example.invalid",SESSION_SECRET:"example",APP_BASE_URL:"https://rozpis.example.invalid",sendMail,MANAGER_EMAIL:"trial@example.invalid"};
+const env={DB:db,TEST_SKIP_AVAILABILITY_WINDOW:"yes",SESSION_SECRET:"example",APP_BASE_URL:"https://rozpis.example.invalid",sendMail};
 let code;
 const mails=[];
 globalThis.fetch=async (_,options)=>{
@@ -38,14 +41,14 @@ function call(data,cookie="",path="/api/schedule",extra={}){
 }
 async function login(){
   db.exec("DELETE FROM login_codes");
-  const {challenge}=await (await call({email:env.MANAGER_EMAIL},"","/api/trial/code")).json();
+  const {challenge}=await (await call({email:boss},"","/api/trial/code")).json();
   const response=await call({challenge,code},"","/api/trial/verify");
   return response.headers.get("set-cookie").split(";")[0];
 }
 const phone=await login(), desktop=await login();
 assert.equal((await call()).status,401);
 // Identity comes only from the session. Headers of a former hosting gateway must not grant anything.
-const forged={"oai-authenticated-user-id":"test","oai-authenticated-user-email":env.MANAGER_EMAIL};
+const forged={"oai-authenticated-user-id":"test","oai-authenticated-user-email":boss};
 for(const path of ["/api/schedule","/api/mine"]) assert.equal((await call(undefined,"",path,forged)).status,401);
 const read=async cookie=>(await call(undefined,cookie)).json();
 const day="2027-01-15", times={day,start:"08:00",end:"15:00"};
@@ -74,7 +77,7 @@ await write(desktop,"shift",{...times,id:slot.id,end:"13:00"});
 assert.equal(mails.length,2);
 assert.match(mails[1].subject,/Brigádník .*08:00–13:00/);
 assert.match(mails[1].text,/pohled=brigadnik&den=2027-01-15/);
-for (const mail of mails) assert.deepEqual(mail.to,[env.MANAGER_EMAIL]);
+for (const mail of mails) assert.deepEqual(mail.to,[boss]);
 const shift=(await read(phone)).shifts[0];
 const id=shift.id;
 assert.equal(shift.end-shift.start,300);
@@ -85,7 +88,7 @@ for(const note of ["","   ",null,"a".repeat(251)]) await write(phone,"absence",{
 assert.equal(mails.length,2);
 const missing=await write(phone,"absence",{id,note:"private note"});
 assert.equal(missing.notification,"sent");
-assert.deepEqual(mails[2].to,[env.MANAGER_EMAIL]);
+assert.deepEqual(mails[2].to,[boss]);
 assert.match(mails[2].subject,/Žádost o zrušení směny .*08:00–13:00/);
 assert.ok(mails[2].text.includes("den=2027-01-15&vypadek="+id));
 assert.ok(mails[2].text.includes("private note"));
@@ -264,9 +267,10 @@ for (const path of ["/","/prihlaseni"]) {
 const logo=await call(undefined,phone,"/yourgames.webp");
 assert.equal(logo.headers.get("Content-Type"),"image/webp");
 assert.deepEqual(Buffer.from(await logo.arrayBuffer()),readFileSync("web/yourgames.webp"));
+await write(desktop,"addMember",{email:second,name:"Druhý vedoucí",role:"manager"});
 globalThis.fetch=async (_,options)=>{
   const mail=JSON.parse(options.body);
-  assert.deepEqual(mail.to,[env.ROSTER_SECONDARY_EMAIL]);
+  assert.deepEqual(mail.to,[second]);
   code=mail.text.match(/[0-9]{6}/)[0];
   return {ok:true};
 };
@@ -274,7 +278,30 @@ const challenge=(await (await call({email:" Account@example.invalid "},"","/api/
 const verified=await call({challenge,code},"","/api/trial/verify");
 assert.equal((await call({challenge,code},"","/api/trial/verify")).status,400);
 const managerCookie=verified.headers.get("set-cookie").split(";")[0];
-assert.deepEqual(await read(managerCookie),await read(phone));
+{
+  const {account,...theirs}=await read(managerCookie), {account:own,...mine}=await read(phone);
+  assert.deepEqual(theirs,mine);
+  // Both get notices. Nobody can lock themselves out, a lost role ends the session at once.
+  const notices=[], previousFetch=globalThis.fetch;
+  globalThis.fetch=async(_,options)=>{notices.push(JSON.parse(options.body));return {ok:true}};
+  const added=await write(phone,"availability",{day:"2027-11-02",start:"08:00",end:"12:00"});
+  assert.deepEqual(notices.map(mail=>mail.to[0]),[boss,second]);
+  await write(phone,"withdraw",{id:added.availability.at(-1).id});
+  globalThis.fetch=previousFetch;
+  const self=mine.members.find(person=>person.id===own), other=mine.members.find(person=>person.id===account);
+  for(const change of [{role:"worker"},{email:"new@example.invalid"}]) await write(desktop,"editMember",{id:own,name:self.name,email:boss,...change},400);
+  for(const action of ["archive","deleteMember"]) await write(desktop,action,{id:own},400);
+  await write(desktop,"editMember",{id:own,name:"Hlavní vedoucí",email:boss});
+  await write(desktop,"editMember",{id:account,name:other.name,email:second,role:"owner"},400);
+  await write(desktop,"editMember",{id:account,name:other.name,email:second,role:"worker"});
+  assert.equal((await call(undefined,managerCookie)).status,403);
+  await write(desktop,"editMember",{id:account,name:other.name,email:second,role:"manager"});
+  assert.equal((await call(undefined,managerCookie)).status,401);
+  await write(desktop,"archive",{id:account});
+  assert.equal((await call(undefined,managerCookie)).status,403);
+  await write(desktop,"deleteMember",{id:account});
+  assert.deepEqual((await read(desktop)).members.map(person=>[person.email,person.role]),[[boss,"manager"]]);
+}
 console.log("Shared private roster, second manager with own code and forged identity rejection OK");
 {
   // Unknown addresses are told to ask for a registration link. No e-mail is sent and the address is not stored.
@@ -291,10 +318,10 @@ console.log("Shared private roster, second manager with own code and forged iden
     assert.match((await unknown.json()).error,/požádej vedoucího o registrační odkaz/);
   }
   assert.equal(db.prepare("SELECT COUNT(*) n FROM login_codes WHERE used=0 OR email LIKE '%@%'").get().n,0);
-  const known=await ask(env.MANAGER_EMAIL);
+  const known=await ask(boss);
   assert.equal(known.status,200);
-  assert.deepEqual(sent.map(mail=>mail.to[0]),[env.MANAGER_EMAIL]);
-  assert.equal((await ask(env.MANAGER_EMAIL)).status,429);
+  assert.deepEqual(sent.map(mail=>mail.to[0]),[boss]);
+  assert.equal((await ask(boss)).status,429);
   assert.equal((await ask("not-an-email")).status,400);
   // Five wrong attempts use up a code.
   const first=(await known.json()).challenge, wrong=code==="000000"?"000001":"000000";
@@ -303,10 +330,10 @@ console.log("Shared private roster, second manager with own code and forged iden
   // Ten codes a day per address, sixty an hour per client.
   db.exec("DELETE FROM login_codes");
   for(let i=0;i<10;i++) {
-    assert.equal((await ask(env.MANAGER_EMAIL)).status,200);
+    assert.equal((await ask(boss)).status,200);
     db.exec("UPDATE login_codes SET issued=issued-61");
   }
-  assert.equal((await ask(env.MANAGER_EMAIL)).status,429);
+  assert.equal((await ask(boss)).status,429);
   db.exec("DELETE FROM login_codes");
   const client={"X-Real-IP":"192.0.2.1"};
   for(let i=0;i<60;i++) assert.equal((await ask("person"+i+"@example.invalid",client)).status,404);
@@ -323,9 +350,9 @@ const profile=n=>({name:"Test "+n,email:"test"+n+"@example.invalid"});
 await write(desktop,"addMember",profile(1));
 await write(desktop,"addMember",profile(2));
 await write(desktop,"addMember",profile(2),400);
-await write(desktop,"addMember",{...profile(3),email:env.MANAGER_EMAIL},400);
+await write(desktop,"addMember",{...profile(3),email:boss},400);
 assert.equal((await staff(1,undefined)).status,401);
-const [a,b]=(await read(desktop)).members;
+const [a,b]=workers(await read(desktop));
 await write(desktop,"editMember",{...profile(2),id:b.id,name:"Test 02"});
 assert.equal((await call({action:"addMember",...profile(3)},phone,"/api/mine")).status,403);
 assert.equal((await (await call(undefined,phone,"/api/mine")).json()).members,undefined);
@@ -404,6 +431,8 @@ await write(desktop,"grantCancellation",{id:target.id,requestId:firstRequest.id}
 await write(desktop,"grantCancellation",{id:target.id,requestId:secondRequest.id});
 assert.deepEqual((await read(desktop)).requests.slice(-2).map(r=>r.status),["denied","approved"]);
 assert.ok(!(await mine(1,one)).requests);
+// A worker cannot become a manager while shifts are waiting, nor give the role to themselves.
+await act(1,one,{action:"editMember",...profile(1),id:a.id,role:"manager"},403);
 await write(desktop,"archive",{id:a.id});
 assert.equal((await staff(1,undefined,one)).status,403);
 await write(desktop,"restore",{id:a.id});
@@ -411,7 +440,7 @@ assert.equal((await staff(1,undefined,one)).status,401);
 await write(desktop,"deleteMember",{id:a.id},400);
 await write(desktop,"addMember",profile(3));
 await write(desktop,"deleteMember",{id:(await read(desktop)).members.at(-1).id});
-assert.equal((await read(desktop)).members.length,2);
+assert.equal(workers(await read(desktop)).length,2);
 console.log("Team CRUD, private gate, role boundaries, parallel shifts, per-person data and session revocation OK");
 await write(desktop,"addMember",{email:profile(4).email});
 const four=await staffLogin(4);
@@ -645,7 +674,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  assert.equal(waiting.notification,"sent");
  assert.equal((await act(8,applicant,registration)).registration,"pending");
  assert.equal(notices.length,1);
- assert.deepEqual(notices[0].to,[env.MANAGER_EMAIL]);
+ assert.deepEqual(notices[0].to,[boss]);
  assert.match(notices[0].text,/pohled=vedouci/);
  assert.ok(!notices[0].text.includes(registration.name));
  assert.equal((await staff(8,undefined,applicant,"/api/schedule")).status,403);
@@ -751,7 +780,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  assert.equal(done.registration,"approved");
  assert.equal((await get(trial)).registration,"approved");
  assert.equal(sent.length,2);
- for(const mail of sent) assert.deepEqual(mail.to,[env.MANAGER_EMAIL]);
+ for(const mail of sent) assert.deepEqual(mail.to,[boss]);
  assert.match(sent[0].text,/pohled=vedouci&test=1/);
  assert.match(sent[1].text,/pohled=brigadnik&test=1/);
  for(const [data,pattern] of [[start,/Odeslat žádost/],[pending,/Přejít ke schválení/],[queue,/Schválit.*Zamítnout/],[done,/Vynulovat zkoušku/]]){
@@ -785,7 +814,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  const canceled=await write(desktop,"cancelShift",{id:shift.id,reason:"Málo práce na balení"});
  assert.equal(canceled.notification,"sent");
  assert.match(outbound[0].text,/Málo práce na balení/);
- assert.equal(outbound[0].reply_to,env.MANAGER_EMAIL);
+ assert.equal(outbound[0].reply_to,boss);
  const record=canceled.outcomes.at(-1);
  const self=await (await call(undefined,phone,"/api/mine")).json();
  assert.ok(self.ownOutcomes.some(row=>row.day===testDay&&row.reason==="Málo práce na balení"));
@@ -838,6 +867,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
   assert.equal(chosen.shifts.find(s=>s.id===open.id).worker,b.id);
   assert.equal(chosen.notification,"sent");
   await write(desktop,"archive",{id:b.id},400);
+  await write(desktop,"editMember",{...profile(2),id:b.id,role:"manager"},400);
   const declined=await mine(4,four);
   assert.equal(declined.offerRequests.find(r=>r.id===pending.id).status,"closed");
   assert.ok(!declined.shifts.some(s=>s.id===open.id));
@@ -997,7 +1027,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
     assert.ok(!(await response.text()).includes("database"));
     globalThis.fetch=async()=>({ok:false,status:403});
     db.exec("DELETE FROM login_codes");
-    assert.equal((await call({email:env.MANAGER_EMAIL},"","/api/trial/code")).status,502);
+    assert.equal((await call({email:boss},"","/api/trial/code")).status,502);
   } finally {console.error=originalError;}
   assert.match(lines[0],/GET \/registrace\/….*database is locked/s);
   assert.match(lines[1],/Odesílatel odpověděl 403/);
@@ -1034,17 +1064,19 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
   };
   old.prepare("INSERT INTO schedules VALUES(?,?,?)").run("private-roster-2027",41,JSON.stringify(payload));
   migrate(old);
+  addManager(old,{email:boss,name:"Vedoucí"});
   const moved={...env,DB:old};
   globalThis.fetch=async(_,options)=>{code=JSON.parse(options.body).text.match(/[0-9]{6}/)[0];return {ok:true}};
   const ask=(path,body,cookie="")=>worker.fetch(new Request(origin+path,{method:body?"POST":"GET",
     headers:{cookie,origin,"Content-Type":"application/json"},body:JSON.stringify(body)}),moved);
-  const {challenge}=await (await ask("/api/trial/code",{email:env.MANAGER_EMAIL})).json();
+  const {challenge}=await (await ask("/api/trial/code",{email:boss})).json();
   const cookie=(await ask("/api/trial/verify",{challenge,code})).headers.get("set-cookie").split(";")[0];
-  const {reports,replacements,role,canManage,firstDay,lastDay,revision,...plan}=await (await ask("/api/schedule",undefined,cookie)).json();
+  const {reports,replacements,role,canManage,account,firstDay,lastDay,revision,...plan}=await (await ask("/api/schedule",undefined,cookie)).json();
   const [preview,approved,noted,open,waiting]=payload.shifts;
-  assert.deepEqual([revision,firstDay,lastDay],[41,"2027-01-01","2027-12-31"]);
-  assert.deepEqual(plan,{...payload,
-    members:[payload.members[0],{...payload.members[1],group:"",hourlyRate:null,rateHistory:[]}],
+  assert.deepEqual([revision,firstDay,lastDay],[42,"2027-01-01","2027-12-31"]);
+  assert.equal(plan.members.at(-1).id,account);
+  assert.deepEqual({...plan,members:workers(plan)},{...payload,
+    members:[{...payload.members[0],role:"worker"},{...payload.members[1],role:"worker",group:"",hourlyRate:null,rateHistory:[]}],
     availability:[{...payload.availability[0],worker:"preview"},payload.availability[1]],
     shifts:[{...preview,worker:"preview",duty:"packing",reported:preview.actual,changes:[]},approved,
       {...noted,absent:"preview",duty:"packing",changes:[]},{...open,duty:"packing",changes:[]},{...waiting,duty:"packing",changes:[]}],

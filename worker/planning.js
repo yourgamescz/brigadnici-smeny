@@ -34,14 +34,16 @@ function profileName(value) {
 function validName(name) {
   return name.length<=80 && /\p{L}/u.test(name) && !name.includes("@");
 }
-function manage(plan,data,env) {
+function manage(plan,data,actor) {
   const members=plan.members;
   const person=members.find(p=>p.id===data.id);
   if(data.action!=="addMember" && !person) return "Záznam nenalezen.";
+  // Somebody has to stay in charge, so managers cannot lock themselves out.
+  const self=person?.id===actor.account;
+  if(self && data.action!=="editMember") return "Svůj účet archivovat ani smazat nemůžeš.";
+  const upcoming=()=>plan.shifts.some(s=>s.worker===person.id && s.status==="confirmed" && !shiftEnded(s));
   if(data.action==="archive" || data.action==="restore") {
-    if(data.action==="archive" && plan.shifts.some(s =>
-      s.worker===person.id && s.status==="confirmed" && !shiftEnded(s)
-    )) return "Před archivací dořeš potvrzené směny, které ještě neskončily.";
+    if(data.action==="archive" && upcoming()) return "Před archivací dořeš potvrzené směny, které ještě neskončily.";
     person.active=data.action==="restore";
     person.version++;
     return;
@@ -58,8 +60,13 @@ function manage(plan,data,env) {
     return "Zadej jméno bez e-mailové adresy (nejvýše 80 znaků).";
   if(email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     return "Vyplň platný e-mail.";
-  if([env.MANAGER_EMAIL,env.ROSTER_SECONDARY_EMAIL].some(x=>x?.trim().toLowerCase()===email))
-    return "Tento e-mail patří vedoucímu.";
+  const role=data.role??person?.role??"worker";
+  if(!["worker","manager"].includes(role)) return "Neplatná role.";
+  if(self && (role!=="manager" || email!==person.email))
+    return "Svoji roli ani přihlašovací e-mail si změnit nemůžeš. Může to udělat jiný vedoucí.";
+  if(person?.role==="worker" && role==="manager" && upcoming())
+    return "Před změnou role dořeš potvrzené směny, které ještě neskončily.";
+  if(members.some(p=>p!==person && p.role==="manager" && p.email===email)) return "Tento e-mail patří vedoucímu.";
   if(plan.registrations.some(r=>r.email===email)) return "Tento e-mail už čeká na schválení v žádostech.";
   if(members.some(p=>p.email===email && (data.action==="addMember" || p!==person)))
     return "Tento e-mail už je v seznamu nebo v archivu.";
@@ -80,10 +87,10 @@ function manage(plan,data,env) {
     rateHistory.sort((a,b)=>a.from.localeCompare(b.from));
   }
   const latest=rateHistory.length?rateHistory.at(-1).rate:rate;
-  if(data.action==="addMember") members.push({id:crypto.randomUUID(),name,email,group,hourlyRate:latest,rateHistory,active:true,version:1});
+  if(data.action==="addMember") members.push({id:crypto.randomUUID(),name,email,role,group,hourlyRate:latest,rateHistory,active:true,version:1});
   else {
-    if(person.email!==email) person.version++;
-    Object.assign(person,{name,email,group,hourlyRate:latest,rateHistory});
+    if(person.email!==email || person.role!==role) person.version++;
+    Object.assign(person,{name,email,role,group,hourlyRate:latest,rateHistory});
   }
 }
 const pragueClock = new Intl.DateTimeFormat("sv-SE",{
@@ -129,7 +136,7 @@ function setCapacity(plan,data) {
 }
 const timesOverlap = (a,b) => a.start < b.end && b.start < a.end;
 const overlaps = (a,b) => a.day === b.day && timesOverlap(a,b);
-const activeWorker = (plan,id) => id === "preview" || plan.members.some(member => member.id === id && member.active);
+const activeWorker = (plan,id) => id === "preview" || plan.members.some(member => member.id === id && member.active && member.role === "worker");
 const confirmedConflict = (plan, worker, slot) => plan.shifts.some(s =>
   s.worker === worker && s.status === "confirmed" &&
   s.day === slot.day && (timesOverlap(s,slot) || (s.actual && timesOverlap(s.actual,slot)))
@@ -213,7 +220,7 @@ function project(plan,actor) {
     for(const month of new Set(plannableDays(plan).map(day=>day.slice(0,7)))) {
       reports[month]=plan.closed[month]?.report||monthlyReport(plan,month);
     }
-    return {...plan,reports,replacements,role:"manager",canManage:true};
+    return {...plan,reports,replacements,role:"manager",canManage:true,account:actor.account};
   }
   const own = record => record.worker === actor.id;
   const now = pragueNow();
@@ -291,7 +298,7 @@ function change(plan, data, actor) {
   if(shift?.pending && !["grantCancellation","denyCancellation"].includes(action))
     return "Nejdřív musí vedoucí rozhodnout o žádosti o zrušení.";
   if(shift?.approved && ["actual","clearActual","approveHours"].includes(action)) return "Docházka je schválená a uzamčená.";
-  if(slot && action==="shift" && slot.worker!=="preview" && !plan.members.some(p=>p.active && p.id===slot.worker))
+  if(slot && action==="shift" && !activeWorker(plan,slot.worker))
     return "Nejdřív obnov brigádníka z archivu.";
   if(action==="reschedule") {
     if(!actor.manager||shift?.status!=="confirmed")return missing;
