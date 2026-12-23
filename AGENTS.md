@@ -8,7 +8,7 @@ Plánování směn brigádníků YourGames: žádost o směnu → potvrzení ved
 
 **Principy plánování jsou dané a odladěné.** Neměň, kdo co smí, kdy vzniká směna ani jak se schvalují hodiny, pokud to není výslovně zadané.
 
-Technické řešení je naopak prototyp a postupně se mění. Cílem je vlastní droplet na DigitalOceanu, ne Cloudflare. Rozhodnutí a pořadí kroků jsou v [docs/AUDIT.md](docs/AUDIT.md).
+Technické řešení je naopak prototyp a postupně se mění. Běží na vlastním dropletu na DigitalOceanu, https://brigadnici-smeny.yourgames.cz. Rozhodnutí a pořadí kroků jsou v [docs/AUDIT.md](docs/AUDIT.md).
 
 ## Příkazy
 
@@ -82,4 +82,4 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 
 1. `npm test` musí projít, na GitHubu běží u každého pull requestu. Ke změně pravidla nebo oprávnění přidej test.
 2. Změnu v rozhraní vyzkoušej v prohlížeči v obou rolích.
-3. Pracuj ve větvi a posílej malé změny. `main` je produkce, droplet nasazuje z ní. Klíče, databáze a `.env` do Gitu nepatří.
+3. Pracuj ve větvi a posílej malé změny. `main` je produkce: co do ní pošleš, to se do pár minut samo nasadí na ostrý provoz. Klíče, databáze a `.env` do Gitu nepatří.

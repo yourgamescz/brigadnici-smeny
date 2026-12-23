@@ -1,0 +1,10 @@
+[Unit]
+Description=Hlídání nové verze rozpisu směn na GitHubu
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=2min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

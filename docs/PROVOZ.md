@@ -1,6 +1,6 @@
 # Provoz na dropletu
 
-Adresa je https://brigadnici-smeny.yourgames.cz. Aplikace běží jako služba `brigadnici-smeny` na `127.0.0.1:8790`. Ven ji s HTTPS vystavuje Cloudflare Tunnel, na dropletu kvůli ní není otevřený žádný port. Nasazuje se z větve `main`.
+Adresa je https://brigadnici-smeny.yourgames.cz. Aplikace běží jako služba `brigadnici-smeny` na `127.0.0.1:8790`. Ven ji s HTTPS vystavuje Cloudflare Tunnel, na dropletu kvůli ní není otevřený žádný port. Každá změna v `main` se do pár minut nasadí sama.
 
 | Co | Kde |
 | --- | --- |
@@ -8,6 +8,8 @@ Adresa je https://brigadnici-smeny.yourgames.cz. Aplikace běží jako služba `
 | Nastavení a hesla | `/etc/brigadnici-smeny.env` |
 | Databáze | `/var/lib/brigadnici-smeny/rozpis.sqlite` |
 | Denní zálohy, posledních 30 | `/var/lib/brigadnici-smeny/zalohy/` |
+| Zálohy před nasazením, posledních 10 | `/var/lib/brigadnici-smeny/zalohy-nasazeni/` |
+| Log nasazení | `journalctl -u brigadnici-smeny-deploy` |
 | Log | `journalctl -u brigadnici-smeny` |
 
 ## První instalace
@@ -57,12 +59,12 @@ Pro Ubuntu 24.04 s nainstalovaným `cloudflared`, příkazy spouštěj jako root
    nano /etc/brigadnici-smeny.env
    ```
 
-4. **Spuštění.** Služba a zálohy.
+4. **Spuštění.** Služba, zálohy a automatické nasazování.
 
    ```sh
    (
    set -e
-   systemctl enable --now brigadnici-smeny brigadnici-smeny-backup.timer
+   systemctl enable --now brigadnici-smeny brigadnici-smeny-backup.timer brigadnici-smeny-deploy.timer
    sleep 3
    curl -fsS -H "CF-Connecting-IP: 127.0.0.1" -o /dev/null http://127.0.0.1:8790/prihlaseni && echo "Aplikace běží"
    systemctl start brigadnici-smeny-backup && echo "Záloha funguje"
@@ -104,11 +106,17 @@ Když e-mail neodejde, důvod je v logu na řádku „přihlašovací kód se ne
 
 ## Nová verze
 
-```sh
-/srv/brigadnici-smeny/deploy/update.sh
-```
+Stačí poslat změnu do `main`. Droplet se každé dvě minuty podívá na GitHub a novou verzi nasadí skriptem `deploy/update.sh`: udělá zálohu, stáhne kód, spustí testy a restartuje službu. GitHub k serveru přístup nemá.
 
-Skript udělá zálohu, stáhne `main`, spustí testy a restartuje službu. Když testy neprojdou, zůstane původní verze.
+- **Neprojdou testy:** běží dál původní verze.
+- **Nová verze nenaběhne:** vrátí se původní. Když ale změnila databázi, musíš se vrátit ručně, viz níž.
+- Verze, která neprošla, se už znovu nezkouší, čeká se na další změnu v `main`.
+
+```sh
+journalctl -u brigadnici-smeny-deploy -n 30 --no-pager   # co se nasadilo a proč něco neprošlo
+/srv/brigadnici-smeny/deploy/update.sh                   # nasadit hned, nečekat
+systemctl stop brigadnici-smeny-deploy.timer             # zastavit automatiku, zpátky ji zapne start
+```
 
 ## Obnova ze zálohy
 
@@ -123,4 +131,4 @@ install -o brigadnici -g brigadnici -m 600 zalohy/rozpis-DATUM.sqlite rozpis.sql
 systemctl start brigadnici-smeny
 ```
 
-Při návratu ke starší verzi aplikace přepni před spuštěním i kód: `cd /srv/brigadnici-smeny && git checkout VERZE && npm run build`. Starší verze neumí databázi, kterou už upravila novější, použij proto zálohu z doby před nasazením.
+Při návratu ke starší verzi aplikace přepni před spuštěním i kód: `cd /srv/brigadnici-smeny && git checkout VERZE && npm run build`. Automatika pak počká, dokud nespustíš `deploy/update.sh` ručně. Starší verze neumí databázi, kterou už upravila novější, použij proto zálohu ze složky `zalohy-nasazeni`.

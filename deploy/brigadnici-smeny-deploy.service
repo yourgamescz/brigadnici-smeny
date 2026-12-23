@@ -1,0 +1,12 @@
+[Unit]
+Description=Nasazení nové verze rozpisu směn z GitHubu
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=HOME=/root
+ExecStart=/srv/brigadnici-smeny/deploy/update.sh --auto
+TimeoutStartSec=10min
+# Testy nemají brzdit běžící aplikaci.
+Nice=10
