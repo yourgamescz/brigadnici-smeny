@@ -122,44 +122,51 @@ for (const mode of ["vedouci","brigadnik"]) {
   const context={document,history:{replaceState(){}},location:{search:"?pohled="+mode+"&den="+shift.day},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>({...bounds,revision:1,shifts:[shift],availability:[]})})};
   vm.runInNewContext(assets["app.js"],context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.match(view.innerHTML,/5 h/);
   assert.match(view.innerHTML,/08:00–13:00/);
   if(mode==="vedouci"){
+    assert.match(view.innerHTML,/5 h/);
     assert.doesNotMatch(view.innerHTML.split("manager-detail")[0],/08:00–13:00/);
     assert.match(view.innerHTML.split("manager-detail")[1],/Balení/);
   }
   if(mode==="brigadnik"){
-    assert.match(view.innerHTML,/Nejbližší potvrzená směna/);
-    const next=vm.runInNewContext(`
-      nextConfirmedShift([
-        {day:"2027-01-15",start:480,end:780,status:"confirmed"},
-        {day:"2027-01-16",start:480,end:780,status:"open"},
-        {day:"2027-02-01",start:540,end:840,status:"confirmed",duty:"labels"}
-      ],"2027-01-15","13:00").day`,context);
-    assert.equal(next,"2027-02-01");
-    const correction=vm.runInNewContext(`workerMonthHours([{
-      day:"2027-01-15",start:480,end:900,reported:{start:480,end:900},
-      actual:{start:480,end:870},approved:true,actualReason:"Směna skončila dřív."
-    }])`,context);
-    assert.match(correction,/Odpracováno<strong>7 h/);
-    assert.match(correction,/Schváleno<strong>6,5 h/);
-    assert.match(correction,/Původní zápis.*08:00–15:00/s);
-    assert.match(correction,/Schválený čas.*08:00–14:30/s);
+    assert.match(view.innerHTML,/Nejbližší směna/);
+    const run=source=>vm.runInNewContext(source,context);
+    assert.equal(run(`[
+      {day:"2027-01-15",start:480,end:780},{day:"2027-01-15",start:480,end:781},{day:"2027-02-01",start:0,end:60}
+    ].map(s=>shiftOver(s,{day:"2027-01-15",time:"13:00"})).join()`),"true,false,false");
+    // A correction shows both times and the reason.
+    const hoursOf=`[{id:"c",day:"2027-01-15",start:480,end:900,reported:{start:480,end:900},
+      actual:{start:480,end:870},approved:true,actualReason:"Směna skončila dřív."}]`;
+    assert.match(run(`workerMonthHours(${hoursOf})`),/Odpracováno<strong>7 h.*Schváleno<strong>6,5 h/s);
+    const correction=run(`workedLine(${hoursOf}[0])`);
+    assert.match(correction,/Tvůj zápis<\/dt><dd>08:00–15:00/);
+    assert.match(correction,/Opravil vedoucí<\/dt><dd>08:00–14:30/);
     assert.match(correction,/Směna skončila dřív/);
+    assert.doesNotMatch(correction,/<form/);
 
-    vm.runInNewContext(`state.crew={
-      "2027-01-15":{people:[{name:"Test A",duties:["packing"]}],packing:1,limit:4,openings:{labels:1}},
-      "2027-01-16":{people:[{name:"Test B",duties:["returns"]}],packing:0,limit:0,openings:{returns:1}}
-    };draw()`,context);
-    assert.match(view.innerHTML,/Potvrzení na směně · 1/);
+    // One tap selects a free day. Other days only show their detail and are added with a button.
+    run(`state.crew={
+      "2027-01-15":{people:[{name:"Ty",duties:["packing"]},{name:"Test A",duties:["packing"]}],packing:2,limit:4},
+      "2027-01-18":{people:[{name:"Test B",duties:["returns"]}],packing:0,limit:4},
+      "2027-01-19":{people:[],packing:4,limit:4},"2027-01-20":{people:[],packing:0,limit:4,closed:true}
+    };workerTab="pridat";draw()`);
+    const tap=dataset=>handlers.click({target:{closest:()=>({hasAttribute:()=>false,dataset})}});
+    assert.match(view.innerHTML,/data-pick="2027-01-21"[^>]*disabled/);
+    assert.doesNotMatch(view.innerHTML,/Test A|Vybrat čas/);
+    tap({pick:"2027-01-15"});
     assert.match(view.innerHTML,/Test A/);
-    assert.doesNotMatch(view.innerHTML,/Test B/);
-    handlers.click({target:{closest:()=>({hasAttribute:()=>false,dataset:{pick:"2027-01-16"}})}});
+    assert.equal(run("draft.size"),0);
+    tap({pick:"2027-01-18"});
     assert.match(view.innerHTML,/Test B/);
     assert.doesNotMatch(view.innerHTML,/Test A/);
-    assert.equal(vm.runInNewContext("draft.size",context),0);
-    handlers.click({target:{closest:()=>({hasAttribute:()=>false,dataset:{action:"toggleDraftDay",id:"2027-01-16"}})}});
-    assert.equal(vm.runInNewContext("draft.size",context),1);
+    assert.match(view.innerHTML,/Vybráno: 1 den.*Vybrat čas/s);
+    tap({pick:"2027-01-18"});
+    assert.equal(run("draft.size"),0);
+    for(const day of ["2027-01-19","2027-01-20"]) tap({pick:day});
+    assert.equal(run("draft.size"),0);
+    for(const day of ["2027-01-19","2027-01-20","2027-01-21"]) tap({action:"toggleDraftDay",id:day});
+    assert.equal(run("[...draft.keys()].join()"),"2027-01-19");
+
 
   }
 
@@ -194,15 +201,17 @@ console.log("29 days across two months, one digest, invalid batches fully reject
   const run=source=>vm.runInContext(source,context);
   run(assets["app.js"]);
   await new Promise(resolve=>setImmediate(resolve));
-  run('for(const day of ["2027-01-30","2027-02-02"]) draft.set(day,{day,start:"",end:""}); draw()');
-  assert.match(view.innerHTML,/Použít pro všechny dny \(2\)/);
-  assert.equal(run('sharedTime.start="08:00"; applySharedTime()'),false);
-  assert.equal(run('sharedTime.end="07:00"; applySharedTime()'),false);
-  assert.equal(run('sharedTime.end="14:00"; applySharedTime()'),true);
+  run('for(const day of ["2027-01-30","2027-02-02"]) draft.set(day,{day,start:"",end:""}); workerTab="cas"; draw()');
+  assert.match(view.innerHTML,/Pro všechny dny/);
+  assert.match(view.innerHTML,/disabled>Odeslat 2 žádosti/);
+  run('sharedTime={start:"08:00",end:"07:00"}; applySharedTime()');
+  assert.equal(run('ordered().every(e=>problem(e))'),true);
+  run('sharedTime.end="14:00"; applySharedTime()');
   assert.equal(run('ordered().every(e=>e.start==="08:00" && e.end==="14:00" && !problem(e))'),true);
-  run('draft.get("2027-02-02").end="12:30";draw()');
-  assert.equal(run('ordered().map(e=>e.end).join(",")'),"14:00,12:30");
-  assert.equal(run('sharedTime.end'),"14:00");
+  // A day with its own time keeps it.
+  run('Object.assign(draft.get("2027-02-02"),{end:"12:30",own:true}); sharedTime.start="09:00"; applySharedTime(); draw()');
+  assert.equal(run('ordered().map(e=>e.start+e.end).join()'),"09:0014:00,08:0012:30");
+  assert.doesNotMatch(view.innerHTML,/disabled>Odeslat/);
   assert.equal(run('state.availability.length'),0);
   console.log("Shared times, separate overrides, validation and unsent draft OK");
 }
@@ -571,7 +580,7 @@ for(const [mode,plan] of [["vedouci",pending],["brigadnik",missing]]) {
    assert.match(view.innerHTML,/private note/);
    assert.doesNotMatch(view.innerHTML,/Najít náhradu/);
  }else{
-   assert.match(view.innerHTML,/Směna zatím platí/);
+   assert.match(view.innerHTML,/Do té doby směna platí/);
    assert.doesNotMatch(view.innerHTML,/Schválit zrušení|private note/);
    assert.match(vm.runInContext("absenceForm(state.shifts[0])",ctx),/textarea required/);
  }

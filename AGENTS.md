@@ -79,6 +79,7 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 
 - Česky, tykat, krátké věty. Hláška má říct, co se stalo a co má člověk udělat.
 - Brigádník používá hlavně mobil. Každou jeho obrazovku zkontroluj na šířce 375 px.
+- Brigádník má tři záložky: Moje směny (co ho čeká a co má udělat), Přidat směny (dny, pak čas) a Hodiny. Každá věc patří jen do jedné z nich, podrobnosti se rozbalují až klepnutím.
 - Barvy ber z proměnných na začátku `web/style.css`, vycházejí z firemní šedé do modra `#2A2F33` a zelené `#95D630`. Nový vzhled přepiš na místě, nepřidávej další vrstvu na konec souboru.
 - Nadpisy jsou Barlow 800, hlavní nadpis stránky kurzívou. Jiné řezy než 400, 600 a 800 v projektu nejsou.
 - Vedle `#sync` v liště se píše jen to, co se zrovna děje nebo nepovedlo. Když je vše uložené, je prázdný.

@@ -31,7 +31,6 @@ function keepDayInPlan() {
 let busy = false, dirty = false, saving = false, remoteChange = false;
 const syncLabel = document.querySelector("#sync");
 let state;
-let availabilityReceipt;
 
 const escapeText = (value) => String(value ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -74,6 +73,12 @@ const button = (action,id,text) => `<button type="button" data-action="${action}
 const stamp = item => `${range(item)} · ${hours(item.end-item.start)}`;
 const onDay = day => item => item.day === day;
 const compare = (a,b) => a.day.localeCompare(b.day) || a.start-b.start;
+function shiftOver(shift,now=pragueTime()) {
+  return shift.day<now.day || (shift.day===now.day && clock(shift.end)<=now.time);
+}
+function shiftStarted(shift,now=pragueTime()) {
+  return shift.day<now.day || (shift.day===now.day && clock(shift.start)<=now.time);
+}
 const weekdays=["Pondělí","Úterý","Středa","Čtvrtek","Pátek","Sobota","Neděle"];
 const duties={packing:"Balení",returns:"Vratky",labels:"Štítky"};
 const dutyLabel=s=>duties[s.duty]||duties.packing;

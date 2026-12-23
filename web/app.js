@@ -1,22 +1,16 @@
+const address = () => (workerPreview?"?pohled=brigadnik&cast="+workerTab:"?pohled=vedouci")+"&den="+selectedDay;
 function draw() {
   dirty = false;
   keepDayInPlan();
-  history.replaceState(null,"","?pohled="+(workerPreview?"brigadnik":"vedouci")+"&den="+selectedDay);
+  history.replaceState(null,"",address());
   const link = document.querySelector("#switch-view");
   link.hidden=state.canManage===false;
   link.textContent = workerPreview?"Pohled vedoucího":"Pohled brigádníka";
   link.href = "?pohled="+(workerPreview?"vedouci":"brigadnik")+"&den="+selectedDay;
-  const inMonth = x=>x.day.startsWith(month+"-");
-  const shifts = state.shifts.filter(inMonth).sort(compare);
-  const slots = locked()?[]:(workerPreview?state.availability:pendingAvailability()).filter(inMonth).sort(compare);
-  const planned = shifts.filter(s=>s.status==="confirmed");
-  const heading = `<div class="heading"><div><p>${workerPreview?"Moje směny":"Rozpis směn"}</p><h1>${monthTitle()}</h1></div></div>${workerPreview?nextShiftPanel()+monthNavigation()+workerMonthHours(planned):monthNavigation()}`;
   // The manager's preview must not look like the manager's own shifts.
   const strip = workerPreview && state.canManage ? `<p class="preview-strip"><span>Díváš se jako brigádník. Změny se zapíšou k testovacímu brigádníkovi.</span>
     <a href="?pohled=vedouci&den=${selectedDay}">Zpět do rozpisu</a></p>` : "";
-  view.innerHTML = strip + (workerPreview
-    ? workerPage(heading,shifts,slots,planned)
-    : managerPage(heading,shifts,slots,planned));
+  view.innerHTML = workerPreview ? strip+workerPage() : managerPage();
 }
 
 function drawTrial(result) {
@@ -171,9 +165,10 @@ async function sync(data,{applyRemote=false}={}) {
       if(data?.day) {selectedDay=data.day; month=selectedDay.slice(0,7);}
       const initial=!state || state.needsName;
       if(data?.action==="availability") {
-        availabilityReceipt=data.entries.map(entry=>entry.day);
         draft.clear();
         sharedTime={start:"",end:""};
+        pickedDay="";
+        workerTab="smeny";
       }
       if(data?.action==="approve") reviewing=true;
       if(["addMember","editMember","archive","restore","deleteMember","rotateInvite"].includes(data?.action)) {
@@ -186,7 +181,7 @@ async function sync(data,{applyRemote=false}={}) {
       state=result;
       for(const day of draft.keys()) if(locked(day)) draft.delete(day);
       draw();
-      if(data?.action==="availability") view.querySelector(".availability-receipt")?.scrollIntoView({block:"nearest"});
+      if(data?.action==="availability") view.querySelector("#waiting")?.scrollIntoView({block:"start"});
       if(initial) {
         message("");
         const gap=query.get("vypadek");
@@ -208,7 +203,7 @@ async function sync(data,{applyRemote=false}={}) {
       else if(data?.action==="requestOffer") message("Žádost o volnou směnu čeká na potvrzení vedoucím.");
       else if(data?.action==="withdrawOffer") message("Žádost o volnou směnu byla stažena.");
       else if(result.notification==="sent" && data) message(data.action==="availability"
-        ? "Žádost uložena. Upozornění vedoucímu bylo předáno k odeslání."
+        ? "Odesláno. Teď čekáš na potvrzení od vedoucího."
         : data.action==="approve" ? "Potvrzeno · "+data.entries.length+". Souhrnný e-mail byl předán k odeslání."
         : "Směna potvrzena. E-mail pro brigádníka byl předán k odeslání.");
       else if(data?.action==="closeMonth") message("Měsíc uzavřen. Výkaz a docházka jsou zamčené.");
@@ -239,12 +234,9 @@ view.addEventListener("toggle",event=>{
   if(event.target.matches?.(".monthly") && event.target.isConnected) reportOpen=event.target.open;
   else if(event.target.matches?.("[data-managers]") && event.target.isConnected) managersOpen=event.target.open;
   else if(event.target.matches?.(".team") && event.target.isConnected) teamOpen=event.target.open;
-  if(event.target.matches?.(".worker-corrections") && event.target.isConnected)
-    openAttendanceCorrections.set(month,event.target.open);
-  if(event.target.matches?.(".crew-day") && event.target.isConnected) {
-    const {day}=event.target.dataset;
-    if(event.target.open) openCrewDays.add(day);
-    else openCrewDays.delete(day);
+  if(event.target.matches?.(".line") && event.target.isConnected) {
+    if(event.target.open) openLines.add(event.target.dataset.line);
+    else openLines.delete(event.target.dataset.line);
   }
   if(event.target.matches?.(".shift-editor") && event.target.isConnected) {
     if(event.target.open) openShiftEditors.add(event.target.dataset.shift);
@@ -290,16 +282,14 @@ function updateTime(event) {
   const shared=event.target.closest(".shared-time");
   if(shared) {
     sharedTime[event.target.name]=event.target.value;
-    shared.querySelector("button").disabled=Boolean(sharedError());
-    shared.querySelector("small").textContent=sharedError();
+    applySharedTime();
+    refreshTimes();
     return;
   }
   const row=event.target.closest(".period");
   if(!row) {dirty=true;return;}
-  const entry=draft.get(row.dataset.date);
-  entry[event.target.name]=event.target.value;
-  row.querySelector("small").textContent=problem(entry);
-  row.closest("form").querySelector(".send").disabled=ordered().some(e=>problem(e));
+  Object.assign(draft.get(row.dataset.date),{[event.target.name]:event.target.value,own:true});
+  refreshTimes();
 }
 view.addEventListener("input",updateTime);
 view.addEventListener("change",updateTime);
@@ -350,26 +340,26 @@ view.addEventListener("click",event=>{
       save({action:"replace",id:shift.id,slot:slot.id});
     return;
   }
-  if(b.dataset.pick) {
-    selectedDay=b.dataset.pick;
+  if(b.dataset.tab) {
+    workerTab=b.dataset.tab;
+    hoursMonth="";
+    history.pushState(null,"",address());
     draw();
-    view.querySelector(`.picker [data-pick="${selectedDay}"]`)?.focus({preventScroll:true});
-  } else if(action==="toggleDraftDay" && workerPreview && !locked(id)) {
-    if(draft.has(id)) {
-      draft.delete(id);
-      if(!draft.size)sharedTime={start:"",end:""};
-    } else if(state.crew?.[id]&&!state.crew[id].closed) {
-      draft.set(id,{day:id,start:"",end:""});
-    }
+    message("");
+    window.scrollTo(0,0);
+  } else if(b.dataset.hours) {
+    hoursMonth=b.dataset.hours;
+    draw();
+  } else if(b.dataset.pick) {
+    // A free day goes straight to the selection. Any other day only shows what is going on.
+    pickedDay=b.dataset.pick;
+    if(draft.has(pickedDay) || dayState(pickedDay)[0]==="free") toggleDraft(pickedDay);
+    draw();
+    view.querySelector(`.picker [data-pick="${pickedDay}"]`)?.focus({preventScroll:true});
+  } else if(action==="toggleDraftDay") {
+    toggleDraft(id);
     draw();
     view.querySelector('[data-action="toggleDraftDay"]')?.focus({preventScroll:true});
-  } else if(action==="showSubmitted" && workerPreview) {
-    selectedDay=id;
-    month=id.slice(0,7);
-    draw();
-    const target=view.querySelector("#submitted-availability h3");
-    target?.focus({preventScroll:true});
-    target?.scrollIntoView({block:"start"});
   } else if(m || day) {
     if(day) {teamOpen=false; reportOpen=false;}
     selectedDay=day||m+"-01";
@@ -471,18 +461,10 @@ view.addEventListener("submit",event=>{
     if(overloaded&&!confirm("Některé směny překročí kapacitu balení. Přesto potvrdit?"))return;
     return save({action,entries,day:chosen[0].a.day});
   }
-  if(action==="shared") {
-    if(!applySharedTime()) return;
-    draw();
-    const shared=view.querySelector(".shared-time");
-    shared.querySelector("small").textContent="Časy jsou vyplněné. Žádost zatím není odeslaná.";
-    shared.querySelector("button").focus({preventScroll:true});
-    return;
-  }
   if(action==="availability") {
     const entries=ordered();
     if(!entries.length || entries.some(e=>problem(e))) return;
-    return save({action,entries,day:entries[0].day});
+    return save({action,entries:entries.map(({day,start,end})=>({day,start,end})),day:entries[0].day});
   }
   if(action==="cancelShift"&&!confirm("Zrušit potvrzenou směnu a odeslat upozornění?"))return;
   const values=Object.fromEntries(new FormData(f));
@@ -494,6 +476,11 @@ view.addEventListener("submit",event=>{
   if(values.role==="manager" && !state.members.some(person=>person.id===id&&isManager(person)) &&
      !confirm("Dát roli Vedoucí pro "+values.email+"? Uvidí celý rozpis včetně e-mailů a sazeb a bude ho moct měnit."))return;
   save({action,id,day:f.dataset.date||selectedDay,...values});
+});
+window.addEventListener("popstate",()=>{
+  if(!workerPreview || !state?.shifts) return;
+  workerTab=tabFrom(location.search);
+  draw();
 });
 document.addEventListener("visibilitychange",()=>sync());
 window.addEventListener("pageshow",()=>sync());

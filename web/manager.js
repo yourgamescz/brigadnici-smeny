@@ -131,10 +131,7 @@ function outcomePanel(person) {
     <div>Nedorazil <strong>${c.noShow}</strong></div></div>`;
 }
 function canMarkNoShow(shift) {
-  const [day,time]=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Prague",year:"numeric",month:"2-digit",
-    day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date()).split(" ");
-  return shift.status==="confirmed"&&!shift.actual&&!shift.pending &&
-    (shift.day<day||(shift.day===day&&clock(shift.end)<=time));
+  return shift.status==="confirmed"&&!shift.actual&&!shift.pending&&shiftOver(shift);
 }
 function monthlyPeople(shifts) {
   const relevant=new Set([
@@ -296,7 +293,7 @@ function attendance(s) {
     <p>Plán · ${stamp(s)}</p><p>Skutečnost · ${stamp(s.actual)}</p>
     ${corrected?`<p>Původní zápis · ${range(s.reported)}</p>`:""}
     ${s.actualReason?`<p>Důvod opravy · ${escapeText(s.actualReason)}</p>`:""}
-    ${workerPreview?"":s.approved?button("reopenHours",s.id,"Odemknout docházku"):`<button class="primary" data-action="approveHours" data-id="${s.id}">Schválit ${hours(s.actual.end-s.actual.start)}</button>`}</div>`:""}
+    ${s.approved?button("reopenHours",s.id,"Odemknout docházku"):`<button class="primary" data-action="approveHours" data-id="${s.id}">Schválit ${hours(s.actual.end-s.actual.start)}</button>`}</div>`:""}
     ${s.approved?"":`<details><summary>${s.actual?"Upravit":"Zapsat"} docházku</summary>${timeForm("actual","Uložit docházku",s)}${s.actual?button("clearActual",s.id,"Odebrat hodiny"):""}</details>`}`;
 }
 function attendanceQueue(planned) {
@@ -323,7 +320,7 @@ function calendar(shifts, slots) {
       const person=state.members?.find(member=>member.id===id);
       return nameChip({...person,name:person?.name||"Bez jména"});
     }).join("");
-    return `<button class="day ${(offset+i)%7>4?"weekend":""} ${!list.length&&!free.length?"empty-day":""} ${c.goal>c.count?"short-staffed":""}" data-day="${day}" aria-pressed="${day===selectedDay}"><strong>${i+1}.</strong><span class="capacity ${c.status}" title="${c.caption}" aria-label="${c.count} na balení z ${c.goal}, ${c.extra} na vratky nebo štítky · ${c.caption}">${c.extra?c.count+" (+"+c.extra+")":c.status==="closed"?"Uzavřeno":c.count?c.count+" na směně":"Volno"}</span>${c.imbalance?`<span class="manager-missing">${c.imbalance}</span>`:""}${!workerPreview&&c.goal>c.count?`<span class="manager-missing">Chybí ${c.goal-c.count}</span>`:""}${label}${free.length?'<small class="available">Dostupnost</small>':""}</button>`;
+    return `<button class="day ${(offset+i)%7>4?"weekend":""} ${!list.length&&!free.length?"empty-day":""} ${c.goal>c.count?"short-staffed":""}" data-day="${day}" aria-pressed="${day===selectedDay}"><strong>${i+1}.</strong><span class="capacity ${c.status}" title="${c.caption}" aria-label="${c.count} na balení z ${c.goal}, ${c.extra} na vratky nebo štítky · ${c.caption}">${c.extra?c.count+" (+"+c.extra+")":c.status==="closed"?"Uzavřeno":c.count?c.count+" na směně":"Volno"}</span>${c.imbalance?`<span class="manager-missing">${c.imbalance}</span>`:""}${c.goal>c.count?`<span class="manager-missing">Chybí ${c.goal-c.count}</span>`:""}${label}${free.length?'<small class="available">Dostupnost</small>':""}</button>`;
   });
   return `<div class="calendar">${["Po","Út","St","Čt","Pá","So","Ne"].map(x=>"<span>"+x+"</span>").join("")}${"<span></span>".repeat(offset)}${cells.join("")}</div>`;
 }
@@ -369,7 +366,6 @@ function cancellationQueue() {
     ${pending.map(r=>`<button class="person" data-day="${r.day}" data-gap="${r.shift}"><span>${personLabel(r)}${dateLabel(r.day)} · ${range(r)}</span><strong>${r.urgent?"Urgentní · ":""}Rozhodnout</strong></button>`).join("")}</section>`;
 }
 function cancellation(s) {
-  if(workerPreview) return "<p>Žádost čeká na rozhodnutí vedoucího. Směna zatím platí.</p>";
   const r=state.requests.find(x=>x.id===s.pending);
   return `<section class="cover"><h3>Žádost o zrušení</h3>
     <p>${requestTime(r.requested)} · ${leadTime(r)}</p>
@@ -508,7 +504,12 @@ function approvalPanel() {
 
 
 
-function managerPage(heading, shifts, slots, planned) {
+function managerPage() {
+  const inMonth=item=>item.day.startsWith(month+"-");
+  const shifts=state.shifts.filter(inMonth).sort(compare);
+  const slots=pendingAvailability().filter(inMonth).sort(compare);
+  const planned=shifts.filter(s=>s.status==="confirmed");
+  const heading=`<div class="heading"><div><p>Rozpis směn</p><h1>${monthTitle()}</h1></div></div>${monthNavigation()}`;
   const logged=planned.filter(s=>s.actual);
   const approved=logged.filter(s=>s.approved);
   const totals=`<div class="hours">
