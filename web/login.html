@@ -10,16 +10,19 @@
 <body>
   <header class="top"><div><!--brand--><span>Rozpis směn</span></div></header>
   <main>
-    <section class="panel narrow">
+    <section class="panel narrow login">
       <h1>Přihlášení do rozpisu</h1>
-      <p>Zadej svůj přihlašovací e-mail. Pošleme ti šestimístný kód pro přístup k rozpisu.</p>
       <form id="request-code">
+        <p>Zadej svůj e-mail. Pošleme ti šestimístný kód.</p>
         <label>E-mail<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
         <button class="primary">Poslat přihlašovací kód</button>
+        <p class="hint">Jsi tu poprvé? Požádej vedoucího o registrační odkaz.</p>
       </form>
       <form id="verify-code" hidden>
+        <p id="code-sent"></p>
         <label>Šestimístný kód<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
         <button class="primary">Přihlásit se</button>
+        <button type="button" id="change-email">Změnit e-mail nebo poslat nový kód</button>
       </form>
       <p id="feedback" aria-live="polite" hidden></p>
     </section>

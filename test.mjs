@@ -11,7 +11,7 @@ globalThis.Date = class extends RealDate {
   static now() { return fixtureNow; }
 };
 const db = new DatabaseSync(":memory:");
-for (const name of ["0000_email_login","0001_schedule"]) db.exec(readFileSync("drizzle/"+name+".sql","utf8"));
+for (const name of ["0000_email_login","0001_schedule","0002_email_identity"]) db.exec(readFileSync("drizzle/"+name+".sql","utf8"));
 const DB={
   prepare(sql){return {bind(...values){
     const query=db.prepare(sql);
@@ -42,18 +42,21 @@ globalThis.fetch=async (_,options)=>{
   return {ok:true};
 };
 const origin="https://test.invalid";
-function call(data,cookie="",path="/api/schedule",identity="test",email="account@example.invalid"){
-  const headers={cookie,origin,"Content-Type":"application/json","oai-authenticated-user-id":identity,"oai-authenticated-user-email":email};
+function call(data,cookie="",path="/api/schedule",extra={}){
+  const headers={cookie,origin,"Content-Type":"application/json",...extra};
   return worker.fetch(new Request(origin+path,{headers,method:data?"POST":"GET",body:JSON.stringify(data)}),env);
 }
 async function login(){
-  db.exec("UPDATE trial_codes SET issued=0");
+  db.exec("DELETE FROM login_codes");
   const {challenge}=await (await call({email:env.TEST_LOGIN_EMAIL},"","/api/trial/code")).json();
   const response=await call({challenge,code},"","/api/trial/verify");
   return response.headers.get("set-cookie").split(";")[0];
 }
 const phone=await login(), desktop=await login();
 assert.equal((await call()).status,401);
+// Identity comes only from the session. Headers of a former hosting gateway must not grant anything.
+const forged={"oai-authenticated-user-id":"test","oai-authenticated-user-email":env.TEST_LOGIN_EMAIL};
+for(const path of ["/api/schedule","/api/mine"]) assert.equal((await call(undefined,"",path,forged)).status,401);
 const read=async cookie=>(await call(undefined,cookie)).json();
 const day="2027-01-15", times={day,start:"08:00",end:"15:00"};
 async function write(cookie,action,data={},status=200){
@@ -264,29 +267,67 @@ for (const path of ["/","/prihlaseni"]) {
 const logo=await call(undefined,phone,"/yourgames.webp");
 assert.equal(logo.headers.get("Content-Type"),"image/webp");
 assert.deepEqual(Buffer.from(await logo.arrayBuffer()),readFileSync("web/yourgames.webp"));
-const primaryCall=(data,cookie,path)=>call(data,cookie,path,"manager",env.TEST_LOGIN_EMAIL);
-assert.equal((await primaryCall(undefined,phone)).status,401);
-assert.equal((await call(undefined,phone,"/api/schedule","other","other@example.invalid")).status,403);
 globalThis.fetch=async (_,options)=>{
   const mail=JSON.parse(options.body);
-  assert.deepEqual(mail.to,[env.TEST_LOGIN_EMAIL]);
+  assert.deepEqual(mail.to,[env.ROSTER_SECONDARY_EMAIL]);
   code=mail.text.match(/[0-9]{6}/)[0];
   return {ok:true};
 };
-const challenge=(await (await primaryCall({email:env.TEST_LOGIN_EMAIL},"","/api/trial/code")).json()).challenge;
-const verified=await primaryCall({challenge,code},"","/api/trial/verify");
+const challenge=(await (await call({email:" Account@example.invalid "},"","/api/trial/code")).json()).challenge;
+const verified=await call({challenge,code},"","/api/trial/verify");
+assert.equal((await call({challenge,code},"","/api/trial/verify")).status,400);
 const managerCookie=verified.headers.get("set-cookie").split(";")[0];
-assert.deepEqual(await (await primaryCall(undefined,managerCookie)).json(),await read(phone));
-assert.equal((await call(undefined,managerCookie)).status,401);
-console.log("Shared private roster, isolated sessions and third account rejection OK");
+assert.deepEqual(await read(managerCookie),await read(phone));
+console.log("Shared private roster, second manager with own code and forged identity rejection OK");
+{
+  // Unknown addresses are told to ask for a registration link. No e-mail is sent and the address is not stored.
+  const sent=[];
+  const previousFetch=globalThis.fetch;
+  globalThis.fetch=async(_,options)=>{sent.push(JSON.parse(options.body));code=sent.at(-1).text.match(/[0-9]{6}/)[0];return {ok:true}};
+  const ask=(email,extra)=>call({email},"","/api/trial/code",extra);
+  db.exec("DELETE FROM login_codes");
+  assert.equal((await ask("stranger@example.invalid")).status,403);
+  env.STAFF_LOGIN_ENABLED="yes";
+  for(let i=0;i<2;i++) {
+    const unknown=await ask("stranger@example.invalid");
+    assert.equal(unknown.status,404);
+    assert.match((await unknown.json()).error,/požádej vedoucího o registrační odkaz/);
+  }
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM login_codes WHERE used=0 OR email LIKE '%@%'").get().n,0);
+  const known=await ask(env.TEST_LOGIN_EMAIL);
+  assert.equal(known.status,200);
+  assert.deepEqual(sent.map(mail=>mail.to[0]),[env.TEST_LOGIN_EMAIL]);
+  assert.equal((await ask(env.TEST_LOGIN_EMAIL)).status,429);
+  assert.equal((await ask("not-an-email")).status,400);
+  // Five wrong attempts use up a code.
+  const first=(await known.json()).challenge, wrong=code==="000000"?"000001":"000000";
+  for(let i=0;i<5;i++) assert.equal((await call({challenge:first,code:wrong},"","/api/trial/verify")).status,400);
+  assert.equal((await call({challenge:first,code},"","/api/trial/verify")).status,400);
+  // Ten codes a day per address, sixty an hour per client.
+  db.exec("DELETE FROM login_codes");
+  for(let i=0;i<10;i++) {
+    assert.equal((await ask(env.TEST_LOGIN_EMAIL)).status,200);
+    db.exec("UPDATE login_codes SET issued=issued-61");
+  }
+  assert.equal((await ask(env.TEST_LOGIN_EMAIL)).status,429);
+  db.exec("DELETE FROM login_codes");
+  const client={"CF-Connecting-IP":"192.0.2.1"};
+  for(let i=0;i<60;i++) assert.equal((await ask("person"+i+"@example.invalid",client)).status,404);
+  assert.equal((await ask("person60@example.invalid",client)).status,429);
+  assert.equal((await ask("person60@example.invalid",{"CF-Connecting-IP":"192.0.2.2"})).status,404);
+  db.exec("DELETE FROM login_codes");
+  delete env.STAFF_LOGIN_ENABLED;
+  globalThis.fetch=previousFetch;
+  console.log("Friendly refusal of unknown addresses, attempt, daily and client limits OK");
+}
 // Isolated SQLite only. No invitations or real emails.
-const staff=(n,data,cookie="",path="/api/mine")=>call(data,cookie,path,"fixture-"+n,"test"+n+"@example.invalid");
+const staff=(n,data,cookie="",path="/api/mine")=>call(data,cookie,path);
 const profile=n=>({name:"Test "+n,email:"test"+n+"@example.invalid"});
 await write(desktop,"addMember",profile(1));
 await write(desktop,"addMember",profile(2));
 await write(desktop,"addMember",profile(2),400);
 await write(desktop,"addMember",{...profile(3),email:env.TEST_LOGIN_EMAIL},400);
-assert.equal((await staff(1,undefined)).status,403);
+assert.equal((await staff(1,undefined)).status,401);
 const [a,b]=(await read(desktop)).members;
 await write(desktop,"editMember",{...profile(2),id:b.id,name:"Test 02"});
 assert.equal((await call({action:"addMember",...profile(3)},phone,"/api/mine")).status,403);
@@ -300,8 +341,8 @@ globalThis.fetch=async(_,options)=>{
  code=mail.text.match(/[0-9]{6}/)?.[0];
  return {ok:true};
 };
-async function staffLogin(n){
- const {challenge}=await (await staff(n,{email:profile(n).email},"","/api/trial/code")).json();
+async function staffLogin(n,details={}){
+ const {challenge}=await (await staff(n,{email:profile(n).email,...details},"","/api/trial/code")).json();
  assert.equal(outbound.at(-1),profile(n).email);
  const res=await staff(n,{challenge,code},"","/api/trial/verify");
  return res.headers.get("set-cookie").split(";")[0];
@@ -315,7 +356,6 @@ const act=async(n,cookie,data,status=200)=>{
  return response.json();
 };
 assert.equal((await staff(1,undefined,one,"/api/schedule")).status,403);
-assert.equal((await staff(2,undefined,one)).status,401);
 assert.equal((await mine(1,one)).canManage,false);
 assert.deepEqual((await (await call(undefined,phone,"/api/mine")).json()).crew["2027-01-04"].people,[]);
 assert.equal((await (await call(undefined,phone,"/api/mine")).json()).crew["2027-01-04"].limit,4);
@@ -394,7 +434,7 @@ const savedMember=(await read(desktop)).members.at(-1);
 assert.equal(savedMember.email,profile(4).email);
 assert.equal(savedMember.name,profile(4).name);
 await act(4,four,complete,403);
-db.exec("UPDATE trial_codes SET issued=0");
+db.exec("DELETE FROM login_codes");
 assert.ok(!(await mine(4,await staffLogin(4))).needsName);
 {
  const view={classList:{toggle(){}},addEventListener(){}};
@@ -566,12 +606,31 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
    code=mail.text.match(/[0-9]{6}/)?.[0];
    return {ok:true};
  };
- assert.equal((await staff(8,undefined)).status,403);
+ const openInvite=async token=>(await call(undefined,"","/registrace"+(token===undefined?"":"/"+token))).status;
+ const askCode=async details=>(await staff(8,{email:profile(8).email,name:profile(8).name,...details},"","/api/trial/code")).status;
+ await write(desktop,"rotateInvite",{},400);
  env.SELF_REGISTRATION="yes";
+ for(const token of [undefined,"","undefined"]) assert.equal(await openInvite(token),404);
+ assert.equal(await askCode({invite:"undefined"}),403);
+ await act(2,two,{action:"rotateInvite"},403);
+ const oldInvite=(await write(desktop,"rotateInvite")).invite;
+ const {invite}=await write(desktop,"rotateInvite");
+ assert.match(invite,/^[A-Za-z0-9_-]{32}$/);
+ assert.notEqual(invite,oldInvite);
+ assert.equal(await openInvite(oldInvite),404);
+ assert.equal(await openInvite(invite),200);
+ assert.ok(!JSON.stringify(await mine(2,two)).includes(invite));
  env.STAFF_LOGIN_ENABLED="no";
- assert.equal((await staff(8,undefined)).status,403);
+ assert.equal(await openInvite(invite),404);
+ assert.equal(await askCode({invite}),403);
  env.STAFF_LOGIN_ENABLED="yes";
- const applicant=await staffLogin(8);
+ const beforeInvite=outbound.length;
+ assert.equal(await askCode({invite:oldInvite}),403);
+ assert.equal(await askCode({invite,name:"  "}),400);
+ assert.equal(await askCode({}),404);
+ assert.equal(outbound.length,beforeInvite);
+ db.exec("DELETE FROM login_codes");
+ const applicant=await staffLogin(8,{invite,name:profile(8).name});
  const notices=[];
  const otpFetch=globalThis.fetch;
  globalThis.fetch=async(url,options)=>{
@@ -632,14 +691,29 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  assert.equal(notices.length,3);
  assert.equal(accepted.registrations.length,0);
  assert.equal(accepted.members.filter(p=>p.email===email).length,1);
- assert.equal((await staff(8,undefined,applicant)).status,401);
- db.exec("UPDATE trial_codes SET issued=0");
- const active=await mine(8,await staffLogin(8));
+ // The approved applicant continues in the same session.
+ const active=await mine(8,applicant);
+ // An approved person who opens the registration link again just signs in and keeps the approved name.
+ {
+  db.exec("DELETE FROM login_codes");
+  const {challenge,registered}=await (await staff(8,{email,invite,name:"Someone Else"},"","/api/trial/code")).json();
+  assert.equal(registered,true);
+  const again=(await staff(8,{challenge,code},"","/api/trial/verify")).headers.get("set-cookie").split(";")[0];
+  assert.equal((await mine(8,again)).role,"worker");
+  const roster=await read(desktop);
+  assert.equal(roster.members.find(p=>p.email===email).name,registration.name);
+  assert.equal(roster.registrations.length,0);
+ }
  assert.equal(active.role,"worker");
  assert.ok(!active.members && !active.registrations && !active.canManage);
  await write(desktop,"archive",{id:accepted.members.find(p=>p.email===email).id});
- assert.equal((await staff(8,undefined)).status,403);
- const another=await staffLogin(9);
+ const archivedId=accepted.members.find(p=>p.email===email).id;
+ assert.equal((await staff(8,undefined,applicant)).status,403);
+ assert.equal(await askCode({invite}),403);
+ await write(desktop,"restore",{id:archivedId});
+ assert.equal((await staff(8,undefined,applicant)).status,401);
+ await write(desktop,"archive",{id:archivedId});
+ const another=await staffLogin(9,{invite,name:profile(9).name});
  globalThis.fetch=async()=>{throw Error("offline")};
  const stored=await act(9,another,{action:"register",name:profile(9).name});
  assert.equal(stored.notification,"failed");
@@ -648,8 +722,9 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  const approvedOffline=await write(desktop,"approveRegistration",{id:saved.id});
  assert.equal(approvedOffline.notification,"failed");
  assert.ok(approvedOffline.members.some(m=>m.email===profile(9).email));
+ console.log("Invite creation, rotation, gate and secrecy OK");
  console.log("Registration mail recipients, links, deduplication and offline state OK");
- console.log("Registration gate, isolated waiting room, manager approval/rejection, reauthentication and archive OK");
+ console.log("Registration gate, isolated waiting room, manager approval/rejection, session continuity and archive OK");
 }
 {
  env.SELF_REGISTRATION="no";

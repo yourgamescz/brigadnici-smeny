@@ -50,6 +50,16 @@ function registrationPanel() {
     ${requests.map(r=>`<div class="row"><div><strong>${escapeText(r.name)}</strong><br>${escapeText(r.email||"Bez zápisu do seznamu")}</div>
       <div>${button("approveRegistration",r.id,"Schválit")} ${button("rejectRegistration",r.id,"Zamítnout")}</div></div>`).join("")}</section>`;
 }
+function invitePanel() {
+  if(!state.invite) return `<section class="registration-link"><h3>Registrační odkaz</h3>
+    <p class="hint">Vytvoř odkaz a pošli ho novým brigádníkům. Zaregistrují se sami a ty je schválíš.</p>
+    ${button("rotateInvite","","Vytvořit registrační odkaz")}</section>`;
+  return `<section class="registration-link"><h3>Registrační odkaz</h3>
+    <label>Pošli ho novým brigádníkům<input type="url" id="invite-link" readonly value="${escapeText(location.origin+"/registrace/"+state.invite)}"></label>
+    <div class="row"><button type="button" class="primary" data-action="copyInvite">Kopírovat odkaz</button>
+      ${button("rotateInvite","","Vytvořit nový odkaz")}</div>
+    <p class="hint">Každou registraci ještě schvaluješ. Nový odkaz ten starý zneplatní.</p></section>`;
+}
 function rankedPeople(shifts, people) {
   const counts=new Map();
   for(const shift of shifts)counts.set(shift.worker,(counts.get(shift.worker)||0)+1);
@@ -148,8 +158,8 @@ function teamPanel(shifts) {
   };
   const active=rankedPeople(shifts,people.filter(p=>p.active)).map(row=>row.person), archived=people.filter(p=>!p.active);
   return `<details class="panel team" ${teamOpen?"open":""}><summary>Správa brigádníků · ${active.length}</summary>
-    <p class="hint">Soukromý test. Přidání do seznamu neodesílá pozvánku ani nepovoluje přístup.</p>
-    <p>Žádosti o registraci · ${state.registrations?.length||0}. Po spuštění registrací se žádosti zobrazí nad rozpisem. Ruční přidání je volitelné.</p>
+    ${invitePanel()}
+    <p class="hint">Ruční přidání je volitelné a neposílá pozvánku. Člověk se pak přihlásí svým e-mailem.</p>
     <p><a href="/prihlaseni?pohled=brigadnik&test=1">Vyzkoušet registraci a schválení</a></p>
     ${memberForm()}
     ${active.length?active.map(card).join(""):"<p>Seznam brigádníků je prázdný.</p>"}

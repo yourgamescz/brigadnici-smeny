@@ -487,3 +487,11 @@ button:disabled{opacity:1;color:#fff;background:#444749;border-color:#ffffff20;b
 .worker-status.offerClosed { background: #45494b; color: #fff; }
 #refresh-schedule { margin-bottom: 12px; }
 .receipt-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+
+.login form p { margin: 8px 0; }
+.login label { display: block; margin-bottom: 10px; }
+.login input, .login button { width: 100%; min-height: 44px; }
+.login #change-email { margin-top: 8px; }
+.registration-link { margin: 12px 0; padding-bottom: 12px; border-bottom: 1px solid var(--glass-edge); }
+.login #feedback { margin: 12px 0; }
+.login #feedback.notice { background: var(--amber); color: var(--amber-text); }

@@ -21,18 +21,84 @@ function randomCode() {
   return String(value[0] % 1_000_000).padStart(6, "0");
 }
 
-async function issue(env, owner, email) {
+const rosterKey = "private-roster-2027";
+const normalizeEmail = (value) => typeof value === "string" ? value.trim().toLowerCase() : "";
+const validEmail = (email) => email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+const isManager = (env, email) => Boolean(email) &&
+  [env.TEST_LOGIN_EMAIL, env.ROSTER_SECONDARY_EMAIL].some((value) => normalizeEmail(value) === email);
+
+async function loadRoster(env) {
+  const row = await env.DB.prepare("SELECT payload FROM schedules WHERE account=?").bind(rosterKey).first();
+  return row ? JSON.parse(row.payload) : {};
+}
+
+const registrationEnabled = (env) => env.STAFF_LOGIN_ENABLED === "yes" && env.SELF_REGISTRATION === "yes";
+const validInvite = (env, roster, token) => registrationEnabled(env) && Boolean(roster.invite) && token === roster.invite;
+
+function inviteToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_");
+}
+
+async function requestCode(env, request, data, trial) {
+  const email = normalizeEmail(data.email);
+  if (!validEmail(email)) return reply({ error: "Zadej platný e-mail." }, 400);
+  if (isManager(env, email)) return issue(env, request, email, true);
+  if (trial) return refuse(env, request, { error: "Zkoušku si může projít jen vedoucí." }, 403);
+  const invited = data.invite !== undefined;
+  const roster = await loadRoster(env);
+  if (invited && !validInvite(env, roster, data.invite)) {
+    return reply({ error: "Registrační odkaz už neplatí. Požádej vedoucího o nový." }, 403);
+  }
+  if (env.STAFF_LOGIN_ENABLED !== "yes") {
+    return refuse(env, request, { error: "Přihlášení brigádníků zatím není zapnuté. Ozvi se vedoucímu." }, 403);
+  }
+  const member = roster.members?.find((person) => person.email === email);
+  if (member && !member.active) {
+    return refuse(env, request, { error: "Tvůj účet je teď v archivu. Ozvi se vedoucímu, může ho obnovit." }, 403);
+  }
+  // Someone who already has an account or a waiting request signs in, no matter which page they came from.
+  if (member || roster.registrations?.some((registration) => registration.email === email)) {
+    return issue(env, request, email, true);
+  }
+  if (!invited) {
+    return refuse(env, request, { unknown: true, error: "Tenhle e-mail tu ještě nemáme. Zkontroluj, jestli v něm není překlep. " +
+      "Pokud jsi tu poprvé, požádej vedoucího o registrační odkaz." }, 404);
+  }
+  if (!validName(profileName(data.name))) return reply({ error: "Vyplň jméno a příjmení bez e-mailové adresy." }, 400);
+  return issue(env, request, email, false);
+}
+
+// Limits: one code a minute and ten a day per address, sixty requests an hour per client.
+async function takeSlot(env, request, { challenge, email, codeKey, used }) {
+  const now = nowSeconds();
+  const clientKey = await digest(env.RESEND_API_KEY, "client:" + (request.headers.get("CF-Connecting-IP") || challenge));
+  await env.DB.prepare("DELETE FROM login_codes WHERE issued<=?").bind(now - 86400).run();
+  return env.DB.prepare(
+    `INSERT INTO login_codes(challenge,email,client_key,code_key,issued,used)
+     SELECT ?,?,?,?,?,? WHERE
+       NOT EXISTS(SELECT 1 FROM login_codes WHERE email=? AND issued>?)
+       AND (SELECT COUNT(*) FROM login_codes WHERE email=?)<10
+       AND (SELECT COUNT(*) FROM login_codes WHERE client_key=? AND issued>?)<60
+     RETURNING challenge`,
+  ).bind(challenge, email, clientKey, codeKey, now, used, email, now - 60, email, clientKey, now - 3600).first();
+}
+
+// A refusal says whether an address has an account, so it counts toward the client limit.
+// The address itself is not stored: a newcomer may come back with a registration link right away.
+async function refuse(env, request, body, status) {
+  const challenge = crypto.randomUUID();
+  const slot = await takeSlot(env, request, { challenge, email: challenge, codeKey: "", used: 1 });
+  return slot ? reply(body, status) : reply({ error: "Příliš mnoho pokusů. Zkus to prosím za hodinu." }, 429);
+}
+
+async function issue(env, request, email, registered) {
   const challenge = crypto.randomUUID();
   const code = randomCode();
-  const now = nowSeconds();
   const codeKey = await digest(env.RESEND_API_KEY, "code:" + challenge + ":" + code);
-  const slot = await env.DB.prepare(
-    `INSERT INTO trial_codes(owner_key,challenge,code_key,issued) VALUES(?,?,?,?)
-     ON CONFLICT(owner_key) DO UPDATE SET challenge=excluded.challenge,code_key=excluded.code_key,
-       issued=excluded.issued,attempts=0,used=0 WHERE trial_codes.issued<=?
-     RETURNING challenge`,
-  ).bind(owner, challenge, codeKey, now, now - 60).first();
-  if (!slot) return reply({ error: "Před vyžádáním dalšího kódu počkej jednu minutu." }, 429);
+  if (!await takeSlot(env, request, { challenge, email, codeKey, used: 0 })) {
+    return reply({ error: "Nový kód teď poslat nejde. Zkus to prosím za minutu." }, 429);
+  }
 
   let sent;
   try {
@@ -45,39 +111,75 @@ async function issue(env, owner, email) {
         from: env.RESEND_FROM || "YourGames <onboarding@resend.dev>",
         to: [email],
         subject: "YourGames · přihlašovací kód",
-        text: `Tvůj kód pro zkušební přihlášení je ${code}. Platí 10 minut.`,
+        text: `Tvůj kód pro přihlášení do rozpisu směn je ${code}. Platí 10 minut.`,
       }),
     });
   } catch {
     sent = null;
   }
   if (!sent?.ok) {
-    await env.DB.prepare("UPDATE trial_codes SET used=1 WHERE owner_key=? AND challenge=?").bind(owner, challenge).run();
+    await env.DB.prepare("UPDATE login_codes SET used=1 WHERE challenge=?").bind(challenge).run();
     return reply({ error: "Kód se nepodařilo předat k odeslání. Zkus to za minutu." }, 502);
   }
-  return reply({ challenge });
+  return reply({ challenge, registered });
 }
 
-async function verify(env, owner, challenge, code) {
+// A session belongs to a verified e-mail. Its subject ends it when the member is archived or gets another e-mail.
+const memberSubject = (member) => member.id + ":" + member.version;
+
+async function verify(env, challenge, code) {
   if (typeof challenge !== "string" || !/^[0-9a-f-]{36}$/.test(challenge) || typeof code !== "string" || !/^\d{6}$/.test(code)) {
     return reply({ error: "Zadej šestimístný kód." }, 400);
   }
   const now = nowSeconds();
   const codeKey = await digest(env.RESEND_API_KEY, "code:" + challenge + ":" + code);
   const claim = await env.DB.prepare(
-    `UPDATE trial_codes SET attempts=attempts+1,used=CASE WHEN code_key=? THEN 1 ELSE 0 END
-     WHERE owner_key=? AND challenge=? AND issued>=? AND used=0 AND attempts<5 RETURNING used`,
-  ).bind(codeKey, owner, challenge, now - 600).first();
+    `UPDATE login_codes SET attempts=attempts+1,used=CASE WHEN code_key=? THEN 1 ELSE 0 END
+     WHERE challenge=? AND issued>=? AND used=0 AND attempts<5 RETURNING used,email`,
+  ).bind(codeKey, challenge, now - 600).first();
   if (!claim?.used) return reply({ error: "Kód není správný nebo už vypršel." }, 400);
+  const { email } = claim;
+  const member = (await loadRoster(env)).members?.find((person) => person.email === email);
+  const subject = isManager(env, email) ? "manager" : member ? memberSubject(member) : "applicant";
   const token = crypto.randomUUID() + crypto.randomUUID();
   const sessionKey = await digest(env.RESEND_API_KEY, "session:" + token);
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM device_sessions WHERE expires<=?").bind(now),
-    env.DB.prepare("INSERT INTO device_sessions VALUES(?,?,?)").bind(owner, sessionKey, now + 604800)
+    env.DB.prepare("DELETE FROM sessions WHERE expires<=?").bind(now),
+    env.DB.prepare("INSERT INTO sessions VALUES(?,?,?,?)").bind(sessionKey, email, subject, now + 604800)
   ]);
   return reply({ ok: true }, 200, {
     "Set-Cookie": `__Host-roster-trial=${token}; Path=/; Max-Age=604800; Secure; HttpOnly; SameSite=Strict`,
   });
+}
+
+async function currentSession(env, request) {
+  const token = request.headers.get("Cookie")?.match(/(?:^|;\s*)__Host-roster-trial=([a-f0-9-]{72})(?:;|$)/)?.[1];
+  if (!token) return null;
+  const key = await digest(env.RESEND_API_KEY, "session:" + token);
+  return env.DB.prepare("SELECT email,subject FROM sessions WHERE session_key=? AND expires>?").bind(key, nowSeconds()).first();
+}
+
+// Returns the actor for the roster API, or the response that ends the request.
+async function authorize(env, session, { mine, trial }) {
+  const expired = () => ({ denied: reply({ error: "Přihlas se znovu." }, 401) });
+  if (!session) return expired();
+  const { email, subject } = session;
+  if (isManager(env, email)) {
+    if (trial) return { actor: mine ? { trial: true, applicant: email } : { trial: true, manager: true } };
+    return { actor: { manager: !mine, preview: mine, id: "preview" } };
+  }
+  if (trial || !mine || env.STAFF_LOGIN_ENABLED !== "yes") return { denied: forbidden() };
+  const member = (await loadRoster(env)).members?.find((person) => person.email === email);
+  if (member) {
+    if (!member.active) return { denied: forbidden() };
+    // An approved applicant keeps the session. Version 1 means nothing has been revoked since approval.
+    if (subject !== memberSubject(member) && !(subject === "applicant" && member.version === 1)) return expired();
+    return { actor: { manager: false, preview: false, id: member.id, version: member.version,
+      limitWindow: env.TEST_SKIP_AVAILABILITY_WINDOW !== "yes" } };
+  }
+  if (subject !== "applicant") return expired();
+  if (!registrationEnabled(env)) return { denied: forbidden() };
+  return { actor: { applicant: email } };
 }
 
 const routes = new Map([
@@ -117,63 +219,36 @@ async function readJson(request, maxBytes) {
   }
 }
 
+const page = (name, type = "text/html", status = 200) =>
+  new Response(assets[name], { status, headers: { ...headers, "Content-Type": type + "; charset=utf-8" } });
+
 async function handleRequest(request, env) {
   const url = new URL(request.url);
-  const identity = request.headers.get("oai-authenticated-user-id");
-  const accountEmail = request.headers.get("oai-authenticated-user-email")?.trim().toLowerCase();
-  if (!identity || !accountEmail) return reply({ error: "Otevři stránku pod svým účtem ChatGPT." }, 401);
   if (url.pathname === "/yourgames.webp" && request.method === "GET") {
     const bytes=Uint8Array.from(atob(assets.logo),c=>c.charCodeAt(0));
     return new Response(bytes,{headers:{...headers,"Content-Type":"image/webp"}});
   }
   const asset = routes.get(url.pathname);
-  if (asset && request.method === "GET") {
-    const [name, type] = asset;
-    return new Response(assets[name], { headers: { ...headers, "Content-Type": type + "; charset=utf-8" } });
-  }
-  if (!["/api/mine","/api/schedule", "/api/trial/code", "/api/trial/verify", "/api/trial/session"].includes(url.pathname)) {
+  if (asset && request.method === "GET") return page(...asset);
+  const registration = request.method === "GET" && url.pathname.match(/^\/registrace(?:\/([^/]*))?\/?$/);
+  if (!registration && !["/api/mine","/api/schedule", "/api/trial/code", "/api/trial/verify", "/api/trial/session"].includes(url.pathname)) {
     return reply({ error: "Stránka nebyla nalezena." }, 404);
   }
-  if (!env.RESEND_API_KEY || !env.DB) return failure();
-  // Site access and the primary mailbox OTP are both required. Sessions stay per identity.
-  const primary = env.TEST_LOGIN_EMAIL?.trim().toLowerCase();
-  if (!primary) return failure();
+  if (!env.RESEND_API_KEY || !env.DB || !normalizeEmail(env.TEST_LOGIN_EMAIL)) return failure();
+  if (registration) {
+    return validInvite(env, await loadRoster(env), registration[1])
+      ? page("register.html") : page("invite-invalid.html", "text/html", 404);
+  }
   const trial=url.searchParams.get("test")==="1";
-  const planKey=trial?"registration-rehearsal-v1":"private-roster-2027";
-  const manager = accountEmail===primary || accountEmail===env.ROSTER_SECONDARY_EMAIL?.trim().toLowerCase();
+  const planKey=trial?"registration-rehearsal-v1":rosterKey;
   const mine=url.pathname==="/api/mine";
   const roster=mine || url.pathname==="/api/schedule";
-  let actor={manager:!mine,preview:mine,id:"preview"};
-  if(trial) {
-    if(!manager) return forbidden();
-    actor=mine ? {trial:true,applicant:primary} : {trial:true,manager:true};
-  }
-  let subject=identity;
-  if(!manager) {
-    // The member directory only grants staff access when the login gate is enabled.
-    if(env.STAFF_LOGIN_ENABLED!=="yes" || (roster && !mine)) return forbidden();
-    const row=await env.DB.prepare("SELECT payload FROM schedules WHERE account=?").bind(planKey).first();
-    const member=row && JSON.parse(row.payload).members?.find(p=>p.email===accountEmail);
-    if(member?.active) {
-      actor={manager:false,preview:false,id:member.id,version:member.version,limitWindow:env.TEST_SKIP_AVAILABILITY_WINDOW!=="yes"};
-      subject=JSON.stringify(["worker",identity,member.id,member.version]);
-    } else {
-      if(member || env.SELF_REGISTRATION!=="yes" || accountEmail.length>254 ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(accountEmail)) return forbidden();
-      actor={applicant:accountEmail};
-      subject=JSON.stringify(["applicant",identity,accountEmail]);
-    }
-  }
-  const owner=await digest(env.RESEND_API_KEY,"owner:"+subject);
-  if (roster || url.pathname === "/api/trial/session") {
-    const denied = () => roster ? reply({error:"Přihlas se znovu."},401) : reply({ok:false});
-    const token = request.headers.get("Cookie")?.match(/(?:^|;\s*)__Host-roster-trial=([a-f0-9-]{72})(?:;|$)/)?.[1];
-    if (!token) return denied();
-    const key = await digest(env.RESEND_API_KEY, "session:" + token);
-    const session = await env.DB.prepare("SELECT 1 FROM device_sessions WHERE owner_key=? AND session_key=? AND expires>? UNION ALL SELECT 1 FROM trial_sessions WHERE owner_key=? AND session_key=? AND expires>?")
-      .bind(owner, key, nowSeconds(), owner, key, nowSeconds()).first();
-    if (!session) return denied();
-    if (!roster) return reply({ok:true});
+  if (url.pathname === "/api/trial/session") return reply({ok:Boolean(await currentSession(env,request))});
+  let actor;
+  if (roster) {
+    const access = await authorize(env, await currentSession(env, request), {mine, trial});
+    if (access.denied) return access.denied;
+    actor = access.actor;
     if (request.method === "GET") return schedule(env,planKey,actor);
   }
   const type = request.headers.get("Content-Type")?.split(";",1)[0].trim();
@@ -181,19 +256,11 @@ async function handleRequest(request, env) {
       type?.toLowerCase() !== "application/json") {
     return reply({ error: "Nepovolený požadavek." }, 403);
   }
-  const {data,status,error} = await readJson(request,roster ? 65536 : 1024);
+  const {data,status,error} = await readJson(request,roster ? 65536 : 2048);
   if (error) return reply({error},status);
   if (roster) return schedule(env,planKey,actor,data);
-  if (url.pathname === "/api/trial/code") {
-    const recipient = manager ? primary : accountEmail;
-    if (!recipient) return failure();
-    if (typeof data.email !== "string" || data.email.trim().toLowerCase() !== recipient) {
-      return reply({ error: "Použij e-mail nastavený pro soukromou zkoušku." }, 403);
-    }
-    return issue(env, owner, recipient);
-  }
-  if (url.pathname === "/api/trial/verify") return verify(env, owner, data.challenge, data.code);
-  return reply({ error: "Nepodporovaná metoda." }, 405);
+  if (url.pathname === "/api/trial/code") return requestCode(env, request, data, trial);
+  return verify(env, data.challenge, data.code);
 }
 
 export default {

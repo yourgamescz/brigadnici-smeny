@@ -54,7 +54,7 @@ async function schedule(env, account, actor, data) {
     if(["withdraw","editAvailability"].includes(data.action) && !plan.availability.some(a=>a.id===data.id && a.worker===actor.id)) return forbidden();
     if(data.action==="withdrawOffer" && !plan.offerRequests.some(r=>r.id===data.id && r.worker===actor.id)) return forbidden();
     if(["absence","actual","clearActual"].includes(data.action) && !plan.shifts.some(s=>s.id===data.id && s.worker===actor.id)) return forbidden();
-  } else if(!actor.trial && ![...teamActions,"approveRegistration","rejectRegistration","closeMonth","reopenMonth","exportHours","grantCancellation","denyCancellation","weekCapacity","dayCapacity","resetCapacity","setDayClosed","approveHours","reopenHours","replace","approve","shift","setDuty","reschedule","remove","cancelShift","resendCancellation","noShow","actual","clearActual"].includes(data.action)) return forbidden();
+  } else if(!actor.trial && ![...teamActions,"approveRegistration","rejectRegistration","rotateInvite","closeMonth","reopenMonth","exportHours","grantCancellation","denyCancellation","weekCapacity","dayCapacity","resetCapacity","setDayClosed","approveHours","reopenHours","replace","approve","shift","setDuty","reschedule","remove","cancelShift","resendCancellation","noShow","actual","clearActual"].includes(data.action)) return forbidden();
   const stale = () => reply({error:"Rozpis se mezitím změnil. Zkontroluj aktuální údaje a zkus to znovu."},409);
   if (revision !== data.revision) return stale();
   if(data.action==="resendCancellation") {
@@ -93,6 +93,9 @@ async function schedule(env, account, actor, data) {
         if(error) return reply({error},400);
       }
     }
+  } else if(data.action==="rotateInvite") {
+    if(!registrationEnabled(env)) return reply({error:"Registrace zatím není na serveru zapnutá."},400);
+    plan.invite=inviteToken();
   } else if(needsName) {
     const name=profileName(data.name);
     if(!validName(name)) return reply({error:"Zadej jméno bez e-mailové adresy (nejvýše 80 znaků)."},400);

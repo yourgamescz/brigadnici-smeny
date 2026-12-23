@@ -100,7 +100,7 @@ function notifyRegistration(env,{id,approved,email},trial=false) {
   if(!link)return "failed";
   const subject=approved ? "YourGames · Registrace schválena" : "YourGames · Nová žádost o registraci";
   const intro=trial && approved ? "Zkušební registrace je schválená. Otevři odkaz a zkontroluj výsledek." : approved
-    ? "Vedoucí schválil tvoji registraci. Přihlas se znovu pomocí e-mailu a kódu. Pak můžeš zadat svou dostupnost."
+    ? "Vedoucí schválil tvoji registraci. Otevři rozpis a zadej, kdy můžeš na směnu."
     : "V rozpisu směn čeká nová žádost o registraci. Po přihlášení ji můžeš schválit nebo zamítnout.";
   return sendNotice(env,recipient,"registration/"+(approved?"approved/":"requested/")+id,
     trial?"[Test] "+subject:subject,(trial?"Soukromá zkouška bez změn v rozpisu.\n\n":"")+intro+"\n\n"+(approved?"Otevřít moje směny":"Otevřít žádosti o registraci")+"\n"+link);

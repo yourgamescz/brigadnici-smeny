@@ -119,7 +119,7 @@ async function sync(data,{applyRemote=false}={}) {
         dirty=false;
         message("");
         view.innerHTML=waiting
-          ? `<section class="panel narrow"><h1>Žádost odeslána</h1><p>Čekáš na schválení vedoucím. Po schválení se znovu přihlas kódem na stejném odkazu.</p></section>`
+          ? `<section class="panel narrow"><h1>Žádost odeslána</h1><p>Čekáš na schválení vedoucím. Rozpis se ti pak otevře na téhle stránce a přijde ti i e-mail.</p></section>`
           : `<section class="panel narrow"><h1>Registrace brigádníka</h1>
              <p>${state?.registration==="pending"?"Vedoucí žádost zamítl. ":""}E-mail už máš ověřený. Tvoje jméno a e-mail uvidí vedoucí. Rozpis se zpřístupní po schválení.</p>
              <form data-action="register"><label>Jméno a příjmení<input name="name" autocomplete="name" maxlength="80" required></label>
@@ -165,7 +165,7 @@ async function sync(data,{applyRemote=false}={}) {
         sharedTime={start:"",end:""};
       }
       if(data?.action==="approve") reviewing=true;
-      if(["addMember","editMember","archive","restore","deleteMember"].includes(data?.action)) teamOpen=true;
+      if(["addMember","editMember","archive","restore","deleteMember","rotateInvite"].includes(data?.action)) teamOpen=true;
       for(const id of edits.keys()) if(!result.availability.some(a=>a.id===id)) edits.delete(id);
       if(data?.action==="closeMonth"||data?.action==="reopenMonth") reportOpen=true;
       state=result;
@@ -203,6 +203,7 @@ async function sync(data,{applyRemote=false}={}) {
       else if(data?.action==="actual") message("Docházka uložena. Čeká na schválení.");
       else if(data?.action?.endsWith("Capacity")) message("Kapacita aktualizována.");
       else if(data?.action==="rejectRegistration") message("Žádost zamítnuta.");
+      else if(data?.action==="rotateInvite") message("Registrační odkaz je připravený.");
       else if(data?.action==="addMember") message("Záznam uložen bez pozvánky.");
       else if(["editMember","archive","restore","deleteMember"].includes(data?.action)) message("Seznam byl aktualizován.");
       else if(!initial) message(data?"Uloženo v obou pohledech.":"Rozpis byl aktualizován.");
@@ -370,6 +371,14 @@ view.addEventListener("click",event=>{
       if(r && confirm((action==="approveRegistration"?"Povolit přístup k vlastním směnám pro ":"Zamítnout žádost od ")+r.name+" ("+r.email+")?")) save({action,id});
       return;
     }
+    if(action==="copyInvite") {
+      const input=view.querySelector("#invite-link");
+      navigator.clipboard.writeText(input.value).then(
+        ()=>message("Odkaz je zkopírovaný."),
+        ()=>{input.select(); message("Odkaz se nepodařilo zkopírovat. Je označený, zkopíruj ho ručně.",true);});
+      return;
+    }
+    if(action==="rotateInvite" && state.invite && !confirm("Vytvořit nový odkaz? Starý přestane platit. Lidí, kteří už se registrovali, se to netýká.")) return;
     if(action==="toggleDayClosed") {
       const current=coverage(selectedDay,state.shifts);
       if(!current.closedDay&&!confirm("Zavřít den pro nové směny? Již potvrzené směny zůstanou v rozpisu."))return;
