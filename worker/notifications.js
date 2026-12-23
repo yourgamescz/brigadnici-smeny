@@ -107,7 +107,11 @@ function notifyRegistration(env,{id,approved,email},trial=false) {
 }
 
 async function sendNotice(env,recipient,key,subject,text) {
-  if(!recipient) return "failed";
+  const kind="e-mail se neodeslal · "+key.split("/")[0];
+  if(!recipient) {
+    logError(kind,"chybí příjemce");
+    return "failed";
+  }
   try {
     const response = await fetch("https://api.resend.com/emails", {
       method:"POST",
@@ -122,8 +126,10 @@ async function sendNotice(env,recipient,key,subject,text) {
         text
       })
     });
+    if(!response.ok) logError(kind,"Resend odpověděl "+response.status);
     return response.ok ? "sent" : "failed";
-  } catch {
+  } catch (error) {
+    logError(kind,error);
     return "failed";
   }
 }

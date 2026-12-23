@@ -7,6 +7,8 @@ const headers = {
 const reply = (data, status = 200, extra = {}) => Response.json(data, { status, headers: { ...headers, ...extra } });
 const encoder = new TextEncoder();
 const nowSeconds = () => Math.floor(Date.now() / 1000);
+// Never log e-mails, names, codes or invite tokens.
+const logError = (where, error) => console.error("Rozpis · " + where + " ·", error instanceof Error ? error.stack || error.name : error);
 const failure = () => reply({ error: "E-mailový odesílatel zatím není připojený." }, 503);
 
 async function digest(key, value) {
@@ -114,10 +116,12 @@ async function issue(env, request, email, registered) {
         text: `Tvůj kód pro přihlášení do rozpisu směn je ${code}. Platí 10 minut.`,
       }),
     });
-  } catch {
+  } catch (error) {
     sent = null;
+    logError("přihlašovací kód se neodeslal", error);
   }
   if (!sent?.ok) {
+    if (sent) logError("přihlašovací kód se neodeslal", "Resend odpověděl " + sent.status);
     await env.DB.prepare("UPDATE login_codes SET used=1 WHERE challenge=?").bind(challenge).run();
     return reply({ error: "Kód se nepodařilo předat k odeslání. Zkus to za minutu." }, 502);
   }
@@ -268,7 +272,8 @@ export default {
     try {
       return await handleRequest(request,env);
     } catch (error) {
-      console.error("Rozpis · chyba serveru",error instanceof Error ? error.name : "UnknownError");
+      const path = new URL(request.url).pathname.replace(/^\/registrace\/.*/, "/registrace/…");
+      logError("chyba serveru · " + request.method + " " + path, error);
       return reply({error:"Rozpis se nepodařilo načíst nebo uložit. Zkus to znovu."},500);
     }
   },

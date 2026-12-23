@@ -69,6 +69,7 @@ document.querySelector("#refresh-schedule")?.addEventListener?.("click",() => {
 async function sync(data,{applyRemote=false}={}) {
   if (busy || document.hidden && !data) return;
   busy = true;
+  let received = false;
   if (data) syncLabel.textContent=data.action==="exportHours"?"Připravuji Excel…":"Ukládám…";
   try {
     const options = {signal:AbortSignal.timeout(data ? 30000 : 12000)};
@@ -104,6 +105,7 @@ async function sync(data,{applyRemote=false}={}) {
       return;
     }
     const result = await res.json();
+    received = true;
     if (!res.ok) {
       if(res.status===409) return showRemoteChange();
       syncLabel.textContent="Neuloženo";
@@ -208,7 +210,14 @@ async function sync(data,{applyRemote=false}={}) {
       else if(["editMember","archive","restore","deleteMember"].includes(data?.action)) message("Seznam byl aktualizován.");
       else if(!initial) message(data?"Uloženo v obou pohledech.":"Rozpis byl aktualizován.");
     }
-  } catch {
+  } catch (error) {
+    // The server answered, so this is our bug and not a lost connection.
+    if(received) {
+      console.error(error);
+      syncLabel.textContent="Chyba aplikace";
+      message((data?"Změna je uložená, ale rozpis se nepodařilo zobrazit.":"Rozpis se nepodařilo zobrazit.")+" Obnov stránku. Když to nepomůže, ozvi se vedoucímu.",true);
+      return;
+    }
     syncLabel.textContent="Bez spojení";
     message(data?"Uložení se nepodařilo ověřit. Zkontroluj rozpis.":"Rozpis se nepodařilo načíst. Zkouším to znovu.",true);
   } finally {busy=false;}

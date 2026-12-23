@@ -7,8 +7,8 @@ Aplikace pro plánování směn brigádníků, schvalování žádostí, evidenc
 Vyžaduje Node.js 24. Instalace externích balíčků není potřeba.
 
 ```sh
-node test.mjs
-node build.mjs
+npm test
+npm run build
 ```
 
 Test sestaví aplikaci a používá dočasnou databázi v paměti. E-maily zachytává lokálně. Výstup sestavení je v `dist/server/index.js`.
@@ -20,7 +20,7 @@ Test sestaví aplikaci a používá dočasnou databázi v paměti. E-maily zachy
 ## Lokální spuštění
 
 ```sh
-node dev.mjs
+npm run dev
 ```
 
 Aplikace běží na http://localhost:8787, vedoucí se přihlašuje jako `vedouci@example.test`. Kódy a ostatní e-maily se vypisují do terminálu, ven se nic neposílá.

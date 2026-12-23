@@ -930,3 +930,44 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
   assert.equal(after.shifts.filter(s=>contenders.some(entry=>entry.day===s.day)).length,1);
   console.log("Dva souběžné zápisy stejné revize neuloží dva výsledky ani nepřepíšou jeden druhého.");
 }
+
+{
+  // A bug in our own code must not look like a lost connection, and the server log must help without leaking data.
+  async function open(fetch) {
+    const controls=new Map(), logged=[];
+    const view={querySelector:()=>null,addEventListener(){}};
+    const document={hidden:false,addEventListener(){},querySelector(selector){
+      if(selector==="#view")return view;
+      if(!controls.has(selector))controls.set(selector,{hidden:true,classList:{toggle(){}},addEventListener(){}});
+      return controls.get(selector);
+    }};
+    const context=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled=brigadnik"},
+      URLSearchParams,AbortSignal,window:document,setInterval(){},console:{error:error=>logged.push(error)},fetch});
+    vm.runInContext(assets["app.js"],context);
+    await new Promise(resolve=>setImmediate(resolve));
+    return {label:controls.get("#sync").textContent,text:controls.get("#feedback").textContent,logged:logged.length};
+  }
+  const broken=await open(async()=>({ok:true,status:200,json:async()=>({revision:1})}));
+  assert.equal(broken.label,"Chyba aplikace");
+  assert.match(broken.text,/Obnov stránku/);
+  assert.equal(broken.logged,1);
+  const offline=await open(async()=>{throw new TypeError("Failed to fetch")});
+  assert.equal(offline.label,"Bez spojení");
+  assert.equal(offline.logged,0);
+
+  const lines=[], originalError=console.error;
+  console.error=(...parts)=>lines.push(parts.join(" "));
+  try {
+    const failing={...env,DB:{prepare(){throw new Error("database is locked")}}};
+    const response=await worker.fetch(new Request(origin+"/registrace/tajny-token"),failing);
+    assert.equal(response.status,500);
+    assert.ok(!(await response.text()).includes("database"));
+    globalThis.fetch=async()=>({ok:false,status:403});
+    db.exec("DELETE FROM login_codes");
+    assert.equal((await call({email:env.TEST_LOGIN_EMAIL},"","/api/trial/code")).status,502);
+  } finally {console.error=originalError;}
+  assert.match(lines[0],/GET \/registrace\/….*database is locked/s);
+  assert.match(lines[1],/Resend odpověděl 403/);
+  assert.ok(!lines.join().includes("tajny-token") && !lines.join().includes("@example"));
+  console.log("Program errors differ from lost connection and the server log is useful without personal data OK");
+}

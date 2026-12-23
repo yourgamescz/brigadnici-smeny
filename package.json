@@ -1,0 +1,13 @@
+{
+  "name": "brigadnici-smeny",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node dev.mjs",
+    "test": "node test.mjs",
+    "build": "node build.mjs"
+  }
+}
