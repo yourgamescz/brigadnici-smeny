@@ -1,0 +1,14 @@
+<svg class="brand" role="img" aria-label="YourGames.cz" viewBox="0 0 571 134" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Adapt the white-backed artwork for dark surfaces, keeping the supplied asset intact. -->
+    <filter id="brand-ink" color-interpolation-filters="sRGB">
+      <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 -1.32 0 1.27"/>
+    </filter>
+    <filter id="brand-type" color-interpolation-filters="sRGB">
+      <feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 -1.32 0 0 1.28"/>
+    </filter>
+    <clipPath id="word"><path d="M119 28H472V124H135V84Z"/></clipPath>
+  </defs>
+  <image href="/yourgames.webp" width="571" height="134" filter="url(#brand-ink)"/>
+  <image href="/yourgames.webp" width="571" height="134" clip-path="url(#word)" filter="url(#brand-type)"/>
+</svg>

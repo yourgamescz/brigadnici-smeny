@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rozpis směn | YourGames</title>
+  <link rel="stylesheet" href="./style.css?v=mesicni-hodiny1">
+  <script defer src="./app.js?v=mesicni-hodiny1"></script>
+</head>
+<body>
+  <header class="top"><div><!--brand--><span>Rozpis směn</span></div><div><a hidden id="switch-view" href="?pohled=vedouci">Pohled vedoucího</a><small id="sync" role="status">Načítám…</small></div></header>
+  <main>
+    <p id="feedback" role="status" hidden></p>
+    <button id="refresh-schedule" type="button" class="primary" hidden>Načíst změny rozpisu</button>
+    <div id="view"></div>
+  </main>
+</body>
+</html>
