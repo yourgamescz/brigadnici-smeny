@@ -51,7 +51,7 @@ npm run dev      # http://localhost:8787, vedoucí je vedouci@example.test
 - **`project()` určuje, co vidí brigádník.** Nesmí se tam dostat cizí e-maily, sazby, důvody absencí ani registrační odkaz.
 - **Texty od lidí** vkládej do HTML vždy přes `escapeText()`.
 - **Časy** jsou minuty od půlnoci, dny text `RRRR-MM-DD`, čas se počítá v pásmu Europe/Prague.
-- **Rok nepatří do kódu.** Plánovat jde od `first_day` v tabulce `settings` do konce příštího roku. Na serveru to hlídá `plannable()`, prohlížeč dostává `firstDay` a `lastDay`.
+- **Rok nepatří do kódu.** Plánovat jde od `first_day` v tabulce `settings` do konce roku, od prosince do konce příštího. Na serveru to hlídá `plannable()`, prohlížeč dostává `firstDay` a `lastDay`.
 - **Chyby na serveru** zapisuj přes `logError()`. Do logu nepatří e-maily, jména, kódy ani registrační odkaz.
 - **Hotovou migraci neupravuj**, přidej novou.
 - **Testovací brigádník** `preview` je pohled brigádníka u vedoucího. Zapisuje do stejného rozpisu, ale do Excelu se nepočítá.

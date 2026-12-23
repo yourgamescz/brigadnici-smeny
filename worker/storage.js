@@ -106,8 +106,7 @@ const recordTables = {
 // changedAt maps every record id to the revision that last changed it.
 function loadPlan(db) {
   const changedAt = new Map();
-  // The plan always reaches the end of next year.
-  const plan = {firstDay:getSetting(db, "first_day"), lastDay:Number(pragueNow().day.slice(0, 4)) + 1 + "-12-31"};
+  const plan = {firstDay:getSetting(db, "first_day"), lastDay:lastPlannableDay()};
   for (const [field, {table, fromRow, children}] of Object.entries(recordTables)) {
     plan[field] = db.prepare(`SELECT * FROM ${table} ORDER BY seq`).all().map(row => {
       changedAt.set(row.id, row.revision);

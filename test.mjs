@@ -943,8 +943,9 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
   const after=await read(desktop);
   assert.equal(after.revision,revision+3);
   assert.equal(after.shifts.length,shifts.length+3);
-  const {id}=shifts.find(shift=>shift.status==="open");
-  assert.deepEqual((await send(["returns","packing"].map(duty=>({action:"setDuty",id,duty})))).sort(),[200,409]);
+  // Both requests must really change the record, whichever comes first.
+  const {id,duty:current}=shifts.find(shift=>shift.status==="open");
+  assert.deepEqual((await send(["returns","packing","labels"].filter(duty=>duty!==current).map(duty=>({action:"setDuty",id,duty})))).sort(),[200,409]);
   // The week form replaces all days at once, so an older copy must not undo a newer one.
   const week=after.capacity.week;
   assert.deepEqual((await send([1,2].map(n=>({action:"weekCapacity",week:[[n,n],...week.slice(1)]})))).sort(),[200,409]);
@@ -1054,6 +1055,11 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
 
 {
   // The next year needs no change of the code.
+  // It opens in December, Prague time.
+  for(const [now,last] of [["2027-01-01T12:00:00Z","2027-12-31"],["2027-11-30T22:59:00Z","2027-12-31"],["2027-11-30T23:00:00Z","2028-12-31"]]) {
+    fixtureNow=Date.parse(now);
+    assert.equal((await read(await login())).lastDay,last);
+  }
   fixtureNow=Date.parse("2027-12-20T12:00:00Z");
   globalThis.fetch=async(_,options)=>{code=JSON.parse(options.body).text.match(/[0-9]{6}/)?.[0];return {ok:true}};
   const manager=await login();

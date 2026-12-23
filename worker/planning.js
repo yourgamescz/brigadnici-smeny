@@ -9,6 +9,11 @@ function interval(data) {
 
 const isDay = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
   Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
+// Next year opens in December, when people start to apply for January.
+function lastPlannableDay() {
+  const [year, month] = pragueNow().day.split("-").map(Number);
+  return (month === 12 ? year + 1 : year) + "-12-31";
+}
 const plannable = (plan, day) => isDay(day) && day >= plan.firstDay && day <= plan.lastDay;
 const plannableMonth = (plan, month) => typeof month === "string" && plannable(plan, month + "-01");
 
