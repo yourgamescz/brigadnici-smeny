@@ -14,15 +14,15 @@ globalThis.Date = class extends RealDate {
 const db = new DatabaseSync(":memory:");
 db.exec("PRAGMA foreign_keys=ON");
 migrate(db);
-const boss="trial@example.invalid", second="account@example.invalid";
+const boss="trial@example.invalid", second="account@example.invalid", helperEmail="helper@example.invalid";
 addManager(db,{email:" Trial@example.invalid ",name:"Vedoucí"});
-const workers=plan=>plan.members.filter(person=>person.role==="worker");
+const workers=plan=>plan.members.filter(person=>person.role==="worker" && person.email!==helperEmail);
 // Every test replaces fetch to catch the messages.
 async function sendMail({to,replyTo,subject,text,key}) {
   const response=await globalThis.fetch("mail",{headers:{"Idempotency-Key":key},body:JSON.stringify({to:[to],reply_to:replyTo,subject,text})});
   if(!response.ok) throw new Error("Odesílatel odpověděl "+response.status);
 }
-const env={DB:db,TEST_SKIP_AVAILABILITY_WINDOW:"yes",SESSION_SECRET:"example",APP_BASE_URL:"https://rozpis.example.invalid",sendMail};
+const env={DB:db,STAFF_LOGIN_ENABLED:"yes",TEST_SKIP_AVAILABILITY_WINDOW:"yes",SESSION_SECRET:"example",APP_BASE_URL:"https://rozpis.example.invalid",sendMail};
 let code;
 const mails=[];
 globalThis.fetch=async (_,options)=>{
@@ -39,9 +39,9 @@ function call(data,cookie="",path="/api/schedule",extra={}){
   const headers={cookie,origin,"Content-Type":"application/json",...extra};
   return worker.fetch(new Request(origin+path,{headers,method:data?"POST":"GET",body:JSON.stringify(data)}),env);
 }
-async function login(){
+async function login(email=boss){
   db.exec("DELETE FROM login_codes");
-  const {challenge}=await (await call({email:boss},"","/api/trial/code")).json();
+  const {challenge}=await (await call({email},"","/api/trial/code")).json();
   const response=await call({challenge,code},"","/api/trial/verify");
   return response.headers.get("set-cookie").split(";")[0];
 }
@@ -50,23 +50,40 @@ assert.equal((await call()).status,401);
 // Identity comes only from the session. Headers of a former hosting gateway must not grant anything.
 const forged={"oai-authenticated-user-id":"test","oai-authenticated-user-email":boss};
 for(const path of ["/api/schedule","/api/mine"]) assert.equal((await call(undefined,"",path,forged)).status,401);
-const read=async cookie=>(await call(undefined,cookie)).json();
+// The helper is a worker, everyone else who reads the roster here is a manager.
+let helper;
+const pathOf=cookie=>cookie===helper?"/api/mine":"/api/schedule";
+const read=async cookie=>(await call(undefined,cookie,pathOf(cookie))).json();
 const day="2027-01-15", times={day,start:"08:00",end:"15:00"};
 async function write(cookie,action,data={},status=200){
   const {revision}=await read(cookie);
-  const result=await call({revision,action,...data},cookie,["availability","withdraw","absence","accept","requestOffer","withdrawOffer"].includes(action)?"/api/mine":"/api/schedule");
+  const result=await call({revision,action,...data},cookie,pathOf(cookie));
   assert.equal(result.status,status,await result.clone().text());
   const saved=await result.json();
   // What the server answers right after a change is what it reads back from the tables.
-  if(status===200 && saved.canManage) {
+  if(status===200 && saved.role) {
     const {notification,...answer}=saved;
-    if(answer.role==="manager") assert.deepEqual(await read(cookie),answer);
+    assert.deepEqual(await read(cookie),answer);
   }
   return saved;
 }
-await write(phone,"availability",{...times,day:"2027-02-29"},400);
+await write(desktop,"addMember",{email:helperEmail,name:"Pomocník"});
+helper=await login(helperEmail);
+{
+  // Everyone has one view. A manager is told to use theirs and cannot act as a worker.
+  const refused=await call(undefined,desktop,"/api/mine");
+  assert.equal(refused.status,403);
+  assert.equal((await refused.json()).role,"manager");
+  const {revision}=await read(desktop);
+  assert.equal((await call({revision,action:"availability",...times},desktop,"/api/mine")).status,403);
+  const worker=await call(undefined,helper);
+  assert.equal(worker.status,403);
+  assert.equal((await worker.json()).role,undefined);
+  assert.equal((await read(helper)).role,"worker");
+}
+await write(helper,"availability",{...times,day:"2027-02-29"},400);
 assert.equal(mails.length,0);
-assert.equal((await write(phone,"availability",{...times,email:"other@example.invalid"})).notification,"sent");
+assert.equal((await write(helper,"availability",{...times,email:"other@example.invalid"})).notification,"sent");
 assert.equal(mails.length,1);
 assert.match(mails[0].subject,/Vedoucí .*08:00–15:00/);
 assert.match(mails[0].text,/pohled=vedouci&den=2027-01-15/);
@@ -77,16 +94,16 @@ await write(desktop,"shift",{...times,id:slot.id,end:"13:00"});
 assert.equal(mails.length,2);
 assert.match(mails[1].subject,/Brigádník .*08:00–13:00/);
 assert.match(mails[1].text,/pohled=brigadnik&den=2027-01-15/);
-for (const mail of mails) assert.deepEqual(mail.to,[boss]);
-const shift=(await read(phone)).shifts[0];
+assert.deepEqual(mails.map(mail=>mail.to[0]),[boss,helperEmail]);
+const shift=(await read(helper)).shifts[0];
 const id=shift.id;
 assert.equal(shift.end-shift.start,300);
 await write(phone,"actual",{...times,id,end:"12:30"});
 assert.equal((await read(desktop)).shifts[0].actual.end,750);
 await write(desktop,"clearActual",{id});
-for(const note of ["","   ",null,"a".repeat(251)]) await write(phone,"absence",{id,note},400);
+for(const note of ["","   ",null,"a".repeat(251)]) await write(helper,"absence",{id,note},400);
 assert.equal(mails.length,2);
-const missing=await write(phone,"absence",{id,note:"private note"});
+const missing=await write(helper,"absence",{id,note:"private note"});
 assert.equal(missing.notification,"sent");
 assert.deepEqual(mails[2].to,[boss]);
 assert.match(mails[2].subject,/Žádost o zrušení směny .*08:00–13:00/);
@@ -100,17 +117,17 @@ assert.equal(pending.shifts[0].status,"confirmed");
 assert.equal(pending.replacements[id],undefined);
 const requestId=pending.shifts[0].pending;
 assert.ok(requestId);
-await write(phone,"absence",{id,note:"again"},400);
+await write(helper,"absence",{id,note:"again"},400);
 await write(desktop,"remove",{id},400);
 await write(desktop,"actual",{id,...times},400);
 await write(desktop,"grantCancellation",{id,requestId:"stale"},400);
 await write(desktop,"grantCancellation",{id,requestId});
 assert.deepEqual((await read(desktop)).replacements[id],[]);
 assert.equal((await read(desktop)).shifts[0].status,"open");
-await write(phone,"accept",{id},400);
+await write(helper,"accept",{id},400);
 const removedOffer=await write(desktop,"remove",{id});
 assert.ok(!removedOffer.shifts.some(s=>s.id===id));
-assert.equal((await (await call(undefined,phone,"/api/mine")).json()).outcomes,undefined);
+assert.equal((await read(helper)).outcomes,undefined);
 assert.equal((await read(phone)).shifts.length,0);
 console.log("Two sessions, schedule sync, validation, conflict, hours, absence and removal OK");
 import vm from "node:vm";
@@ -174,7 +191,7 @@ for (const mode of ["vedouci","brigadnik"]) {
 await write(desktop,"shift",times);
 assert.equal(mails.length,3);
 globalThis.fetch=async()=>{throw new Error("offline")};
-assert.equal((await write(phone,"availability",{...times,day:"2027-01-16"})).notification,"failed");
+assert.equal((await write(helper,"availability",{...times,day:"2027-01-16"})).notification,"failed");
 assert.equal((await read(desktop)).availability[0].day,"2027-01-16");
 console.log("Both notifications, recipient, time, links, duplicate prevention and offline save OK");
 const batch=[];
@@ -182,12 +199,12 @@ globalThis.fetch=async (_,options)=>{batch.push(JSON.parse(options.body));return
 const entries=Array.from({length:28},(_,i)=>({...times,day:"2027-02-"+String(i+1).padStart(2,"0")}));
 const baseline=await read(phone);
 for (const invalid of [[],[entries[0],{...entries[1],start:""}],[entries[0],{...entries[1],end:"07:00"}],[entries[0],entries[0]],[entries[0],{...times,day:"2027-01-16"}]]) {
-  await write(phone,"availability",{entries:invalid},400);
+  await write(helper,"availability",{entries:invalid},400);
   assert.deepEqual(await read(desktop),baseline);
 }
 assert.equal(batch.length,0);
 entries.push({day:"2027-03-01",start:"13:30",end:"17:00"});
-await write(phone,"availability",{entries});
+await write(helper,"availability",{entries});
 assert.equal(batch.length,1);
 assert.equal((await read(desktop)).availability.length,baseline.availability.length+29);
 assert.equal(batch[0].text.match(/08:00–15:00/g).length,28);
@@ -293,9 +310,9 @@ const managerCookie=verified.headers.get("set-cookie").split(";")[0];
   // Both get notices. Nobody can lock themselves out, a lost role ends the session at once.
   const notices=[], previousFetch=globalThis.fetch;
   globalThis.fetch=async(_,options)=>{notices.push(JSON.parse(options.body));return {ok:true}};
-  const added=await write(phone,"availability",{day:"2027-11-02",start:"08:00",end:"12:00"});
+  const added=await write(helper,"availability",{day:"2027-11-02",start:"08:00",end:"12:00"});
   assert.deepEqual(notices.map(mail=>mail.to[0]),[boss,second]);
-  await write(phone,"withdraw",{id:added.availability.at(-1).id});
+  await write(helper,"withdraw",{id:added.availability.at(-1).id});
   globalThis.fetch=previousFetch;
   const self=mine.members.find(person=>person.id===own), other=mine.members.find(person=>person.id===account);
   for(const change of [{role:"worker"},{email:"new@example.invalid"}]) await write(desktop,"editMember",{id:own,name:self.name,email:boss,...change},400);
@@ -309,7 +326,7 @@ const managerCookie=verified.headers.get("set-cookie").split(";")[0];
   await write(desktop,"archive",{id:account});
   assert.equal((await call(undefined,managerCookie)).status,403);
   await write(desktop,"deleteMember",{id:account});
-  assert.deepEqual((await read(desktop)).members.map(person=>[person.email,person.role]),[[boss,"manager"]]);
+  assert.deepEqual((await read(desktop)).members.map(person=>[person.email,person.role]),[[boss,"manager"],[helperEmail,"worker"]]);
 }
 console.log("Shared private roster, second manager with own code and forged identity rejection OK");
 {
@@ -319,6 +336,7 @@ console.log("Shared private roster, second manager with own code and forged iden
   globalThis.fetch=async(_,options)=>{sent.push(JSON.parse(options.body));code=sent.at(-1).text.match(/[0-9]{6}/)[0];return {ok:true}};
   const ask=(email,extra)=>call({email},"","/api/trial/code",extra);
   db.exec("DELETE FROM login_codes");
+  delete env.STAFF_LOGIN_ENABLED;
   assert.equal((await ask("stranger@example.invalid")).status,403);
   env.STAFF_LOGIN_ENABLED="yes";
   for(let i=0;i<2;i++) {
@@ -349,7 +367,6 @@ console.log("Shared private roster, second manager with own code and forged iden
   assert.equal((await ask("person60@example.invalid",client)).status,429);
   assert.equal((await ask("person60@example.invalid",{"CF-Connecting-IP":"192.0.2.2"})).status,404);
   db.exec("DELETE FROM login_codes");
-  delete env.STAFF_LOGIN_ENABLED;
   globalThis.fetch=previousFetch;
   console.log("Friendly refusal of unknown addresses, attempt, daily and client limits OK");
 }
@@ -364,8 +381,7 @@ assert.equal((await staff(1,undefined)).status,401);
 const [a,b]=workers(await read(desktop));
 await write(desktop,"editMember",{...profile(2),id:b.id,name:"Test 02"});
 assert.equal((await call({action:"addMember",...profile(3)},phone,"/api/mine")).status,403);
-assert.equal((await (await call(undefined,phone,"/api/mine")).json()).members,undefined);
-env.STAFF_LOGIN_ENABLED="yes";
+assert.equal((await read(helper)).members,undefined);
 const outbound=[];
 const staffMail=[];
 globalThis.fetch=async(_,options)=>{
@@ -389,9 +405,8 @@ const act=async(n,cookie,data,status=200)=>{
  return response.json();
 };
 assert.equal((await staff(1,undefined,one,"/api/schedule")).status,403);
-assert.equal((await mine(1,one)).canManage,false);
-assert.deepEqual((await (await call(undefined,phone,"/api/mine")).json()).crew["2027-01-04"].people,[]);
-assert.equal((await (await call(undefined,phone,"/api/mine")).json()).crew["2027-01-04"].limit,4);
+assert.deepEqual((await read(helper)).crew["2027-01-04"].people,[]);
+assert.equal((await read(helper)).crew["2027-01-04"].limit,4);
 for(const action of ["addMember","archive","shift","setDuty","approve","remove","editMember","restore","deleteMember"])
  await act(1,one,{action,id:b.id,role:"manager"},403);
 const entry={action:"availability",...times,day:"2027-06-01",worker:b.id};
@@ -454,7 +469,7 @@ console.log("Team CRUD, private gate, role boundaries, parallel shifts, per-pers
 await write(desktop,"addMember",{email:profile(4).email});
 const four=await staffLogin(4);
 const profilePending=await mine(4,four);
-assert.deepEqual(Object.keys(profilePending).sort(),["canManage","needsName","revision","role"]);
+assert.deepEqual(Object.keys(profilePending).sort(),["needsName","revision","role"]);
 assert.equal(profilePending.needsName,true);
 await act(4,four,entry,403);
 const complete={action:"completeProfile",name:" Test   4 "};
@@ -674,7 +689,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  };
  const fresh=await mine(8,applicant);
  assert.equal(fresh.registration,"new");
- assert.deepEqual(Object.keys(fresh).sort(),["canManage","registration","revision"]);
+ assert.deepEqual(Object.keys(fresh).sort(),["registration","revision"]);
  const registration={action:"register",name:profile(8).name};
  await act(8,applicant,{...registration,email:profile(2).email},403);
  await act(8,applicant,{...registration,name:" "},400);
@@ -738,7 +753,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
   assert.equal(roster.registrations.length,0);
  }
  assert.equal(active.role,"worker");
- assert.ok(!active.members && !active.registrations && !active.canManage);
+ assert.ok(!active.members && !active.registrations && active.role==="worker");
  await write(desktop,"archive",{id:accepted.members.find(p=>p.email===email).id});
  const archivedId=accepted.members.find(p=>p.email===email).id;
  assert.equal((await staff(8,undefined,applicant)).status,403);
@@ -806,15 +821,34 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  console.log("Private rehearsal, both email links, two devices, reset and untouched roster OK");
 }
 {
+ // A person in the wrong view goes to their own one. Someone without access stays and gets a message.
+ const open=async(search,refusal)=>{
+  const went=[], shown=[];
+  const feedback={classList:{toggle(){}},set textContent(text){shown.push(text)}};
+  const view={classList:{toggle(){}},querySelector:()=>null,addEventListener(){}};
+  const document={querySelector:name=>name==="#feedback"?feedback:view,addEventListener(){}};
+  const ctx=vm.createContext({document,history:{replaceState(){}},location:{search,replace:url=>went.push(url)},URLSearchParams,AbortSignal,Date,
+   window:document,setInterval(){},fetch:async()=>({ok:false,status:403,json:async()=>refusal})});
+  vm.runInContext(assets["app.js"],ctx);
+  await new Promise(resolve=>setImmediate(resolve));
+  return [went.join(),shown.at(-1)||""];
+ };
+ assert.deepEqual(await open("",{error:"x"}),["/?pohled=brigadnik",""]);
+ assert.deepEqual(await open("?pohled=brigadnik",{error:"x",role:"manager"}),["/?pohled=vedouci",""]);
+ const [went,text]=await open("?pohled=brigadnik",{error:"x"});
+ assert.equal(went,"");
+ assert.match(text,/nemá přístup k rozpisu/);
+ console.log("Everyone ends up in the view of their role OK");
+}
+env.STAFF_LOGIN_ENABLED="yes";
+{
  const testDay="2027-12-13";
  await write(desktop,"setDayClosed",{day:testDay,closed:true});
- await write(phone,"availability",{...times,day:testDay},400);
+ await write(helper,"availability",{...times,day:testDay},400);
  await write(desktop,"setDayClosed",{day:testDay,closed:false});
- await write(phone,"availability",{...times,day:testDay});
+ await write(helper,"availability",{...times,day:testDay});
  const saved=(await read(desktop)).availability.find(row=>row.day===testDay);
- const revised=await call({action:"editAvailability",revision:(await read(desktop)).revision,
-   id:saved.id,day:testDay,start:"08:30",end:"13:00"},phone,"/api/mine");
- assert.equal(revised.status,200);
+ await write(helper,"editAvailability",{id:saved.id,day:testDay,start:"08:30",end:"13:00"});
  const roster=await write(desktop,"shift",{id:saved.id,day:testDay,start:"08:30",end:"13:00"});
  const shift=roster.shifts.find(row=>row.day===testDay);
  await write(desktop,"cancelShift",{id:shift.id,reason:""},400);
@@ -825,7 +859,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  assert.match(outbound[0].text,/Málo práce na balení/);
  assert.equal(outbound[0].reply_to,boss);
  const record=canceled.outcomes.at(-1);
- const self=await (await call(undefined,phone,"/api/mine")).json();
+ const self=await read(helper);
  assert.ok(self.ownOutcomes.some(row=>row.day===testDay&&row.reason==="Málo práce na balení"));
  assert.equal(self.outcomes,undefined);
  assert.equal((await write(desktop,"resendCancellation",{id:record.id})).notification,"sent");
@@ -835,7 +869,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  const offerDay="2027-12-16";
  await write(desktop,"dayCapacity",{day:offerDay,pair:[2,2]});
  const offered=await write(desktop,"shift",{day:offerDay,start:"08:00",end:"12:00",duty:"labels"});
- const mineView=async()=>(await (await call(undefined,phone,"/api/mine")).json());
+ const mineView=async()=>(await read(helper));
  const day=(await mineView()).crew[offerDay];
  assert.equal(day.limit,4);
  assert.equal(day.packing,0);
@@ -916,7 +950,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
     },
     addEventListener(){}
   };
-  const loader={...bounds,revision:1,canManage:false,shifts:[],availability:[],crew:{}};
+  const loader={...bounds,revision:1,shifts:[],availability:[],crew:{}};
   const remote={...loader,revision:2};
   let active=loader, posted;
   const context=vm.createContext({
@@ -1080,7 +1114,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
     headers:{cookie,origin,"Content-Type":"application/json"},body:JSON.stringify(body)}),moved);
   const {challenge}=await (await ask("/api/trial/code",{email:boss})).json();
   const cookie=(await ask("/api/trial/verify",{challenge,code})).headers.get("set-cookie").split(";")[0];
-  const {reports,replacements,role,canManage,account,firstDay,lastDay,revision,...plan}=await (await ask("/api/schedule",undefined,cookie)).json();
+  const {reports,replacements,role,account,firstDay,lastDay,revision,...plan}=await (await ask("/api/schedule",undefined,cookie)).json();
   const [preview,approved,noted,open,waiting]=payload.shifts;
   assert.deepEqual([revision,firstDay,lastDay],[42,"2027-01-01","2027-12-31"]);
   assert.equal(plan.members.at(-1).id,account);

@@ -2,7 +2,7 @@
 
 const view = document.querySelector("#view");
 const feedback = document.querySelector("#feedback");
-const workerPreview = new URLSearchParams(location.search).get("pohled") === "brigadnik";
+const workerView = new URLSearchParams(location.search).get("pohled") === "brigadnik";
 const pad = (value) => String(value).padStart(2, "0");
 const monthLabels = ["Leden", "Únor", "Březen", "Duben", "Květen", "Červen", "Červenec", "Srpen", "Září", "Říjen", "Listopad", "Prosinec"];
 const pragueDateTime = new Intl.DateTimeFormat("sv-SE",{
@@ -90,7 +90,7 @@ function timeForm(action,label,item) {
   return `<form class="inline" data-action="${action}" data-id="${item?.id||""}" data-date="${item?.day||""}">
     <label>${action==="actual"?"Příchod":"Od"}<input type="time" name="start" value="${clock(v.start)}" required></label>
     <label>${action==="actual"?"Odchod":"Do"}<input type="time" name="end" value="${clock(v.end)}" required></label>
-    ${action==="shift"&&!workerPreview?dutyField():""}
-    ${action==="actual"&&!workerPreview&&item?.reported?'<label>Důvod opravy<input name="reason" maxlength="250"></label>':""}
+    ${action==="shift"&&!workerView?dutyField():""}
+    ${action==="actual"&&!workerView&&item?.reported?'<label>Důvod opravy<input name="reason" maxlength="250"></label>':""}
     <button class="primary">${label}</button></form>`;
 }

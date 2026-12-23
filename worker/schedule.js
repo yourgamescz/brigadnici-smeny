@@ -34,17 +34,17 @@ async function schedule(env, actor, data) {
   if (response) return response;
   // E-mails go out only after the change is stored.
   const notification = await notify?.(revision);
-  if (actor.applicant) return reply({registration:"pending",canManage:false,revision,notification});
+  if (actor.applicant) return reply({registration:"pending",revision,notification});
   return reply({...project(plan,actor),revision,notification});
 }
 
-const isStaff = (actor) => !actor.manager && !actor.preview && !actor.applicant;
+const isStaff = (actor) => !actor.manager && !actor.applicant;
 // Checked again inside the transaction, the role may have changed since the request came.
 const currentUser = (plan, actor) => plan.members.find(person => person.active && person.id === actor.account &&
   person.version === actor.version && person.role === (isStaff(actor) ? "worker" : "manager"));
 const waitingRoom = (plan, actor, revision) => reply({
   registration:plan.registrations.some(request => request.email === actor.applicant) ? "pending" : "new",
-  canManage:false,revision
+  revision
 });
 const canApply = (env, plan, actor) => env.SELF_REGISTRATION === "yes" && !plan.members.some(person => person.email === actor.applicant);
 
@@ -52,7 +52,7 @@ function view(env, plan, actor, revision) {
   if (actor.applicant) return canApply(env,plan,actor) ? waitingRoom(plan,actor,revision) : forbidden();
   const user = currentUser(plan,actor);
   if (!user) return forbidden();
-  if (isStaff(actor) && !user.name) return reply({role:"worker",canManage:false,needsName:true,revision});
+  if (isStaff(actor) && !user.name) return reply({role:"worker",needsName:true,revision});
   return reply({...project(plan,actor),revision});
 }
 

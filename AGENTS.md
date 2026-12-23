@@ -64,7 +64,7 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 - **Chyby na serveru** zapisuj přes `logError()`. Do logu nepatří e-maily, jména, kódy ani registrační odkaz.
 - **Každý `<script>` v HTML** musí začínat `data-cfasync="false"`, jinak ho Cloudflare spustí až po načtení stránky.
 - **Hotovou migraci neupravuj**, přidej novou.
-- **Testovací brigádník** `preview` je pohled brigádníka u vedoucího. Zapisuje do stejného rozpisu, ale do Excelu se nepočítá.
+- **Každý má jeden pohled podle role.** Vedoucí se na obrazovku brigádníka nepřepne. Na vyzkoušení si založ brigádníka s vlastním e-mailem a přihlas se za něj v jiném prohlížeči nebo na druhém portu.
 
 ## Přihlášení a registrace
 

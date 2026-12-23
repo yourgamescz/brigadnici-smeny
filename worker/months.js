@@ -17,7 +17,7 @@ function monthlyReport(plan,month) {
   const rows=plan.members.filter(p=>(p.active && p.name && p.role==="worker")||totals.has(p.id)).map(p=>({
     name:p.name,worked:totals.get(p.id)?.worked||0,approved:totals.get(p.id)?.approved||0
   })).sort((a,b)=>a.name.localeCompare(b.name,"cs"));
-  return {rows,issues,preview:totals.has("preview")};
+  return {rows,issues};
 }
 function monthAction(plan,data) {
   const {month,action}=data;

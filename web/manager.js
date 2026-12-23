@@ -1,7 +1,7 @@
 function monthPanel() {
   const report=state.reports?.[month];
   if(!report) return "";
-  const {rows,issues,preview}=report;
+  const {rows,issues}=report;
   const closed=locked();
   const log=state.monthLog.filter(x=>x.month===month).slice().reverse();
   const approved=rows.reduce((n,r)=>n+r.approved,0);
@@ -12,7 +12,6 @@ function monthPanel() {
     <div class="row"><strong>${closed?"Uzavřený":"Předběžný"} výkaz · ${escapeText(monthLabel(month))}</strong>
       <button class="primary" data-action="exportHours">Stáhnout Excel pro účetní</button></div>
     <p class="hint">Excel obsahuje pouze jména a schválené hodiny v desetinném formátu.</p>
-    ${preview?"<p class='hint'>Testovací směny bez jména nejsou v účetním výkazu.</p>":""}
     ${rows.length?`<div class="report-scroll"><table><thead><tr><th>Brigádník</th><th>Odpracováno</th><th>Ke schválení</th><th>Schváleno</th></tr></thead>
       <tbody>${rows.map(row).join("")}</tbody><tfoot>${row({name:"Celkem",approved,worked})}</tfoot></table></div>`:"<p>V tomto měsíci nejsou žádní brigádníci ve výkazu.</p>"}
     ${issues.length?`<h3>Před uzavřením vyřeš · ${issues.length}</h3>
@@ -28,7 +27,7 @@ function personLabel(item) {
   const who=item.worker||item.absent;
   if(!who) return "";
   const person=state.members?.find(p=>p.id===who);
-  return person ? escapeText(person.name)+" · " : who==="preview" && state.members?.some(p=>!isManager(p)) ? "Test · " : "";
+  return person ? escapeText(person.name)+" · " : "";
 }
 const isManager = (person) => person.role==="manager";
 function nameChip(person) {
@@ -426,7 +425,7 @@ const edits = new Map();
 let reviewing=false;
 const openApprovalPeople=new Set();
 const approvalPerson = worker => state.members?.find(person=>person.id===worker);
-const approvalName = worker => approvalPerson(worker)?.name || (worker==="preview"?"Soukromý test":"Čeká na jméno");
+const approvalName = worker => approvalPerson(worker)?.name || "Čeká na jméno";
 function reviewRows() {
   const pending=pendingAvailability().sort(compare);
   for(const a of pending) {

@@ -136,7 +136,7 @@ function setCapacity(plan,data) {
 }
 const timesOverlap = (a,b) => a.start < b.end && b.start < a.end;
 const overlaps = (a,b) => a.day === b.day && timesOverlap(a,b);
-const activeWorker = (plan,id) => id === "preview" || plan.members.some(member => member.id === id && member.active && member.role === "worker");
+const activeWorker = (plan,id) => plan.members.some(member => member.id === id && member.active && member.role === "worker");
 const confirmedConflict = (plan, worker, slot) => plan.shifts.some(s =>
   s.worker === worker && s.status === "confirmed" &&
   s.day === slot.day && (timesOverlap(s,slot) || (s.actual && timesOverlap(s.actual,slot)))
@@ -164,7 +164,7 @@ function offerRequestProblem(plan,shift,actor,now=pragueNow()) {
       plan.capacity.closedDays?.[shift.day] || plan.closed[shift.day.slice(0,7)]) {
     return "Tato nabídka už není dostupná.";
   }
-  if (!actor.preview && actor.limitWindow!==false && !availableWindow(shift.day,shift.start,now)) {
+  if (actor.limitWindow!==false && !availableWindow(shift.day,shift.start,now)) {
     return "O volnou směnu požádej před jejím začátkem v aktuálním nebo příštím měsíci.";
   }
   if (confirmedConflict(plan,actor.id,shift)) return "Čas se překrývá s tvojí směnou.";
@@ -186,7 +186,7 @@ function workerCrew(plan,actor,now) {
   const names=new Map(plan.members.map(person=>[person.id,person.name]));
   const byDay=new Map();
   for(const day of plannableDays(plan)){
-    if(actor.preview||ownDays.has(day)||(!plan.closed[day.slice(0,7)]&&(actor.limitWindow===false||availableWindow(day,1440,now))))
+    if(ownDays.has(day)||(!plan.closed[day.slice(0,7)]&&(actor.limitWindow===false||availableWindow(day,1440,now))))
       byDay.set(day,new Map());
   }
   for(const shift of plan.shifts) {
@@ -220,14 +220,14 @@ function project(plan,actor) {
     for(const month of new Set(plannableDays(plan).map(day=>day.slice(0,7)))) {
       reports[month]=plan.closed[month]?.report||monthlyReport(plan,month);
     }
-    return {...plan,reports,replacements,role:"manager",canManage:true,account:actor.account};
+    return {...plan,reports,replacements,role:"manager",account:actor.account};
   }
   const own = record => record.worker === actor.id;
   const now = pragueNow();
   const crew = workerCrew(plan,actor,now);
   const shifts = plan.shifts.filter(s => own(s) || (
     s.status === "open" && !plan.closed[s.day.slice(0,7)] && crew[s.day] && !crew[s.day].closed &&
-    (actor.preview || actor.limitWindow===false || availableWindow(s.day,s.start,now))
+    (actor.limitWindow===false || availableWindow(s.day,s.start,now))
   )).map(s => {
     if (s.status !== "open") {
       const {changes, ...visible} = s;
@@ -243,7 +243,7 @@ function project(plan,actor) {
   const offerRequests = plan.offerRequests.filter(r => own(r) && r.status !== "confirmed")
     .map(({id,shift,day,start,end,duty,status}) => ({id,shift,day,start,end,duty,status}));
   return {
-    role:"worker", canManage:actor.preview, firstDay:plan.firstDay, lastDay:plan.lastDay,
+    role:"worker", firstDay:plan.firstDay, lastDay:plan.lastDay,
     closed:Object.fromEntries(Object.keys(plan.closed).map(m => [m,true])),
     availability:plan.availability.filter(own), shifts, crew, ownOutcomes, offerRequests
   };
@@ -328,7 +328,7 @@ function change(plan, data, actor) {
     const item = {id:crypto.randomUUID(),day,...time};
     if (worker && shifts.some(s => s.worker===worker && s.status === "confirmed" && overlaps(s,item))) return conflict;
     if (action === "availability" || action==="editAvailability") {
-      if(!actor.preview && !actor.manager && actor.limitWindow!==false && !availableWindow(day,time.start))
+      if(actor.limitWindow!==false && !availableWindow(day,time.start))
         return "Dostupnost zadej na aktuální nebo příští měsíc a před začátkem směny.";
       item.worker=worker;
       if (availability.some(a => a!==slot && a.worker===worker && overlaps(a,item))) return conflict;
@@ -409,7 +409,7 @@ function change(plan, data, actor) {
     if (!time) return invalid;
     const reason=typeof data.reason==="string"?data.reason.trim():"";
     if(actor.manager && shift.reported && (shift.reported.start!==time.start||shift.reported.end!==time.end)){
-      if(shift.worker!=="preview" && (!reason||reason.length>250))return "Zadej důvod opravy docházky.";
+      if(!reason||reason.length>250)return "Zadej důvod opravy docházky.";
     }
     if(reason.length>250)return "Důvod může mít nejvýše 250 znaků.";
     if(reason)shift.actualReason=reason;

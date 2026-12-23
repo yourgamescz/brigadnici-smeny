@@ -30,9 +30,7 @@ function countLabel(count, forms) {
 }
 
 const managerEmails = plan => plan.members.filter(person => person.active && person.role === "manager").map(person => person.email);
-// The worker called "preview" is a manager trying out the worker's view.
 function workerEmails(env, plan, worker) {
-  if (worker === "preview") return managerEmails(plan).slice(0, 1);
   const member = env.STAFF_LOGIN_ENABLED === "yes" && plan.members.find(person => person.id === worker);
   return member ? [member.email] : [];
 }
@@ -41,7 +39,7 @@ function availabilityMail(env, plan, items) {
   const first = items[0];
   const link = applicationLink(env, {pohled:"vedouci", den:first.day});
   if (!link) return "failed";
-  const name = plan.members.find(person => person.id === first.worker)?.name || "Soukromý test";
+  const {name} = plan.members.find(person => person.id === first.worker);
   const label = items.length === 1 ? noticeSlot(first) : countLabel(items.length, ["den", "dny", "dní"]);
   return sendNotice(env, {to:managerEmails(plan), replyTo:managerEmails(plan)[0]}, "schedule/" + first.id,
     "YourGames · Vedoucí · Nová žádost o směnu · " + label,
@@ -53,7 +51,7 @@ function absenceMail(env, plan, shift, request, revision) {
   const link = applicationLink(env, {pohled:"vedouci", den:shift.day, vypadek:shift.id});
   if (!link) return "failed";
   const {goal, count} = packingCoverage(plan, shift.day);
-  const name = plan.members.find(person => person.id === shift.worker)?.name || "Soukromý test";
+  const {name} = plan.members.find(person => person.id === shift.worker);
   const title = (request.urgent ? "Urgentní · " : "") + "Žádost o zrušení směny";
   return sendNotice(env, {to:managerEmails(plan), replyTo:managerEmails(plan)[0]}, "absence/" + shift.id + "/" + revision,
     "YourGames · " + title + " · " + noticeSlot(shift),

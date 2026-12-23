@@ -1,26 +1,15 @@
-const address = () => (workerPreview?"?pohled=brigadnik&cast="+workerTab:"?pohled=vedouci")+"&den="+selectedDay;
+const address = () => (workerView?"?pohled=brigadnik&cast="+workerTab:"?pohled=vedouci")+"&den="+selectedDay;
 function draw() {
   dirty = false;
   keepDayInPlan();
   history.replaceState(null,"",address());
-  const link = document.querySelector("#switch-view");
-  link.hidden=state.canManage===false;
-  link.textContent = workerPreview?"Pohled vedoucího":"Pohled brigádníka";
-  link.href = "?pohled="+(workerPreview?"vedouci":"brigadnik")+"&den="+selectedDay;
-  // The manager's preview must not look like the manager's own shifts.
-  const strip = workerPreview && state.canManage ? `<p class="preview-strip"><span>Díváš se jako brigádník. Změny se zapíšou k testovacímu brigádníkovi.</span>
-    <a href="?pohled=vedouci&den=${selectedDay}">Zpět do rozpisu</a></p>` : "";
-  view.innerHTML = workerPreview ? strip+workerPage() : managerPage();
+  view.innerHTML = workerView ? workerPage() : managerPage();
 }
 
 function drawTrial(result) {
   const pending=result.registration==="pending";
   const approved=result.registration==="approved";
-  const manager=!workerPreview;
-  const switcher=document.querySelector("#switch-view");
-  switcher.hidden=false;
-  switcher.textContent=manager?"Pohled brigádníka":"Pohled vedoucího";
-  switcher.href="?test=1&pohled="+(manager?"brigadnik":"vedouci");
+  const manager=!workerView;
   syncLabel.textContent="";
   if(state?.revision===result.revision && state.trial) return;
   dirty=false;
@@ -28,8 +17,7 @@ function drawTrial(result) {
   message("");
   let content;
   if(approved) {
-    content=`<h1>Registrace schválena</h1><p>Zkouška je hotová. Seznam brigádníků i směny zůstaly beze změny.</p>
-      <p><a href="/?pohled=brigadnik">Otevřít běžný náhled směn brigádníka</a></p>`;
+    content=`<h1>Registrace schválena</h1><p>Zkouška je hotová. Seznam brigádníků i směny zůstaly beze změny.</p>`;
   } else if(manager) {
     content=pending?registrationPanel():`<h1>Žádná čekající žádost</h1><a href="?test=1&pohled=brigadnik">Přejít k registraci</a>`;
   } else if(pending) {
@@ -77,7 +65,7 @@ async function sync(data,{applyRemote=false}={}) {
     if (data) Object.assign(options,{
       method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({revision:state.revision,...data})
     });
-    const path = workerPreview ? "/api/mine" : "/api/schedule";
+    const path = workerView ? "/api/mine" : "/api/schedule";
     const res = await fetch(path+(query.get("test")==="1"?"?test=1":""),options);
     if (res.status===401) {
       location.replace("/prihlaseni"+location.search);
@@ -87,8 +75,9 @@ async function sync(data,{applyRemote=false}={}) {
       state=undefined;
       clearRemoteChange();
       view.innerHTML="";
-      document.querySelector("#switch-view").hidden=true;
-      if(!workerPreview) location.replace("/?pohled=brigadnik");
+      // Everyone has one view. Only a manager is sent back from here, so the two addresses cannot loop.
+      if(!workerView) location.replace("/?pohled=brigadnik");
+      else if((await res.json()).role==="manager") location.replace("/?pohled=vedouci");
       else { syncLabel.textContent=""; message("Tenhle účet nemá přístup k rozpisu. Ozvi se vedoucímu, nebo se odhlas a použij jiný e-mail.",true); }
       return;
     }
@@ -115,7 +104,6 @@ async function sync(data,{applyRemote=false}={}) {
     }
     if(result.trial) return drawTrial(result);
     if(result.registration) {
-      document.querySelector("#switch-view").hidden=true;
       const waiting=result.registration==="pending";
       syncLabel.textContent="";
       if(state?.registration!==result.registration) {
@@ -134,7 +122,6 @@ async function sync(data,{applyRemote=false}={}) {
       return;
     }
     if(result.needsName) {
-      document.querySelector("#switch-view").hidden=true;
       syncLabel.textContent="";
       if(!state?.needsName) {
         message("");
@@ -185,7 +172,7 @@ async function sync(data,{applyRemote=false}={}) {
       if(initial) {
         message("");
         const gap=query.get("vypadek");
-        if(gap && !workerPreview) {
+        if(gap && !workerView) {
           if(result.shifts.some(s=>s.id===gap && (s.absent || s.pending))) focusGap(gap);
           else message("Žádost už není otevřená.");
         }
@@ -478,7 +465,7 @@ view.addEventListener("submit",event=>{
   save({action,id,day:f.dataset.date||selectedDay,...values});
 });
 window.addEventListener("popstate",()=>{
-  if(!workerPreview || !state?.shifts) return;
+  if(!workerView || !state?.shifts) return;
   workerTab=tabFrom(location.search);
   draw();
 });

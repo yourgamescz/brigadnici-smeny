@@ -187,10 +187,12 @@ function authorize(env, session, { mine, trial }) {
   if (!member.active) return { denied: forbidden() };
   if (!sessionHolds(session, member)) return expired();
   const account = { account: member.id, version: member.version };
-  if (!manager) return { actor: { manager: false, preview: false, id: member.id, ...account,
+  if (!manager) return { actor: { manager: false, id: member.id, ...account,
     limitWindow: env.TEST_SKIP_AVAILABILITY_WINDOW !== "yes" } };
   if (trial) return { actor: { manager: !mine, email } };
-  return { actor: { manager: !mine, preview: mine, id: "preview", ...account } };
+  // The role tells the browser to open the manager's view instead.
+  if (mine) return { denied: reply({ error: "Tahle stránka je jen pro brigádníky.", role: "manager" }, 403) };
+  return { actor: { manager: true, ...account } };
 }
 
 const routes = new Map([

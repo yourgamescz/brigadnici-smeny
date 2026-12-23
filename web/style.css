@@ -125,8 +125,6 @@ details details{margin-top:8px}
 #account-menu small{display:block;color:var(--muted)}
 #account-menu a,#account-menu button{display:block;width:100%;min-height:44px;padding:10px;border:0;border-top:1px solid var(--line);border-radius:0;background:none;color:var(--text);font-weight:600;line-height:24px;text-align:left;text-decoration:none}
 #account-menu a:hover,#account-menu button:hover{color:var(--accent)}
-.preview-strip{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;margin:0 0 20px;padding:10px 14px;border-radius:var(--radius);background:var(--blue);color:var(--blue-text)}
-.preview-strip a{color:inherit}
 
 /* Messages */
 #feedback{position:sticky;top:calc(var(--bar) + 8px);z-index:3;padding:10px 14px;border:1px solid var(--accent);border-radius:var(--radius);background:var(--green);color:var(--green-text);overflow-wrap:anywhere}
@@ -271,12 +269,14 @@ details details{margin-top:8px}
 .times input{width:100%;min-width:0}
 .send{width:100%;margin-top:8px}
 form>.panel+.hint{margin-top:14px}
+/* The tabs sit in the middle of the bar, a long name must not run into them. */
+@media(min-width:901px){body:has(.tabs) .who-name{max-width:min(280px,calc(50vw - 310px))}}
 @media(min-width:900px){
   .add-shifts{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start;gap:14px}
   .add-side>.panel:first-child{margin-top:0}
   .picker .day{min-height:62px}
 }
-@media(max-width:760px){
+@media(max-width:900px){
   main:has(.tabs){padding-bottom:calc(var(--tabs) + 28px)}
   .tabs{top:auto;bottom:0;left:0;right:0;translate:none;height:calc(var(--tabs) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);border-top:1px solid var(--line);background:var(--surface)}
   .tabs button{flex:1;flex-direction:column;justify-content:center;gap:2px;padding:0;border:0;font-size:.8rem}
