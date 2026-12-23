@@ -69,7 +69,7 @@ Pro Ubuntu 24.04, příkazy spouštěj jako root. Každý blok vlož celý, při
    cd /srv/brigadnici-smeny
    systemctl enable --now brigadnici-smeny brigadnici-smeny-backup.timer
    sleep 3
-   curl -fsS -o /dev/null http://127.0.0.1:8790/prihlaseni && echo "Aplikace běží"
+   curl -fsS -H "X-Real-IP: 127.0.0.1" -o /dev/null http://127.0.0.1:8790/prihlaseni && echo "Aplikace běží"
    systemctl start brigadnici-smeny-backup && echo "Záloha funguje"
    cp deploy/Caddyfile /etc/caddy/Caddyfile
    systemctl reload caddy
