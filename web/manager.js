@@ -8,9 +8,9 @@ function monthPanel() {
   const worked=rows.reduce((n,r)=>n+r.worked,0);
   const row=r=>`<tr><th scope="row">${escapeText(r.name)}</th><td>${hours(r.worked)}</td><td>${hours(r.worked-r.approved)}</td><td>${hours(r.approved)}</td></tr>`;
   return `<details class="panel team monthly" ${reportOpen?"open":""}>
-    <summary>Výkaz a uzávěrka · ${hours(approved)} ${closed?"· 🔒 Uzavřeno · revize "+(state.closed[month].version||1):""}</summary>
+    <summary>Výkaz a uzávěrka · ${hours(approved)} ${closed?"· "+icon("lock")+"Uzavřeno · revize "+(state.closed[month].version||1):""}</summary>
     <div class="row"><strong>${closed?"Uzavřený":"Předběžný"} výkaz · ${escapeText(monthLabel(month))}</strong>
-      <button class="primary" data-action="exportHours">Stáhnout Excel pro účetní</button></div>
+      <button class="primary" data-action="exportHours">${icon("download")}Stáhnout Excel pro účetní</button></div>
     <p class="hint">Excel obsahuje pouze jména a schválené hodiny v desetinném formátu.</p>
     ${rows.length?`<div class="report-scroll"><table><thead><tr><th>Brigádník</th><th>Odpracováno</th><th>Ke schválení</th><th>Schváleno</th></tr></thead>
       <tbody>${rows.map(row).join("")}</tbody><tfoot>${row({name:"Celkem",approved,worked})}</tfoot></table></div>`:"<p>V tomto měsíci nejsou žádní brigádníci ve výkazu.</p>"}
@@ -69,7 +69,7 @@ function registrationPanel() {
   if(!requests.length) return "";
   return `<section class="panel team"><h2>Žádosti o registraci · ${requests.length}</h2>
     ${requests.map(r=>`<div class="row"><div><strong>${escapeText(r.name)}</strong><br>${escapeText(r.email||"Bez zápisu do seznamu")}</div>
-      <div>${button("approveRegistration",r.id,"Schválit")} ${button("rejectRegistration",r.id,"Zamítnout")}</div></div>`).join("")}</section>`;
+      <div>${button("approveRegistration",r.id,icon("check")+"Schválit")} ${button("rejectRegistration",r.id,icon("cross")+"Zamítnout")}</div></div>`).join("")}</section>`;
 }
 function invitePanel() {
   if(!state.invite) return `<section class="registration-link"><h3>Registrační odkaz</h3>
@@ -381,9 +381,9 @@ function managerShiftRow(shift) {
     shift.approved?"Docházka schválena":shift.actual?"Docházka ke schválení":"Potvrzeno";
   return `<article class="shift day-shift" id="shift-${shift.id}">
     <div class="day-shift-info">${shift.worker||person?nameChip({...person,name:person?.name||"Bez jména"}):""}<strong>${stamp(shift)}</strong>
-      <span class="duty-pill">${dutyLabel(shift)}</span>
-      <span class="tag ${open||shift.pending?"warning":"ok"}">${status}</span>
-      ${locked(shift.day)?"<span>🔒 Uzavřeno</span>":""}</div>
+      <span class="duty-pill">${dutyTag(shift.duty)}</span>
+      <span class="tag ${open||shift.pending?"warning":"ok"}">${icon(open?"alert":shift.pending||shift.actual&&!shift.approved?"waiting":"check")}${status}</span>
+      ${locked(shift.day)?`<span>${icon("lock")}Uzavřeno</span>`:""}</div>
     ${locked(shift.day)?`<p>${shift.actual?"Schváleno · "+stamp(shift.actual):""}</p>`:
       `<details class="shift-editor" data-shift="${shift.id}" ${openShiftEditors.has(shift.id)?"open":""}>
         <summary>Upravit</summary>
@@ -415,7 +415,7 @@ function groupedDayShifts(shifts) {
   return ["packing","labels","returns"].map(duty=>{
     const group=records.filter(shift=>dutyLabel(shift)===duties[duty]);
     const confirmed=group.filter(shift=>shift.status==="confirmed").length;
-    return `<section class="duty-group"><h3>${duties[duty]} (${confirmed})</h3>
+    return `<section class="duty-group"><h3>${dutyTag(duty)} (${confirmed})</h3>
       ${group.map(managerShiftRow).join("")||'<p class="hint">Žádná směna.</p>'}</section>`;
   }).join("")+(past.length?`<details class="duty-group"><summary>Ukončené směny (${past.length})</summary>
     ${past.map(row=>`<div class="row"><span>${personLabel(row)}${range(row)}</span><strong>${row.kind==="noShow"?"Nedorazil":"Zrušil vedoucí"}</strong>
@@ -531,7 +531,7 @@ function managerPage() {
   return `${heading}${upcomingPanel()}${actions.length?`<div class="manager-actions">${actions.join("")}</div>`:""}
     <div class="layout manager-layout"><section class="panel manager-calendar"><div class="nov-key"><span class="nov-chip red">Holky</span><span class="nov-chip blue">Kluci</span><span class="nov-chip neutral">Bez zařazení</span></div>${calendar(shifts,slots)}<div class="cap-key"><span class="empty">Neobsazeno</span><span class="partial">Chybí lidé</span><span class="full">Obsazeno</span><span class="over">Nad kapacitou</span><span class="closed">Zavřeno</span></div><div class="legend"><span>Dostupnost</span><span>Potvrzení brigádníci</span></div></section>
     <aside class="panel totals manager-people"><h2>Směny a hodiny za měsíc</h2>${totals}
-      ${button("exportHours","","Stáhnout Excel pro účetní")}
+      ${button("exportHours","",icon("download")+"Stáhnout Excel pro účetní")}
     </aside>
     <section class="panel detail manager-detail"><h2>${dateLabel(selectedDay)}</h2>${dayPanel(shifts)}
     ${dayApplicants(slots,planned)}

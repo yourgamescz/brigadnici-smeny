@@ -81,7 +81,9 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 - Brigádník používá hlavně mobil. Každou jeho obrazovku zkontroluj na šířce 375 px.
 - Brigádník má tři záložky: Moje směny (co ho čeká a co má udělat), Přidat směny (dny, pak čas) a Hodiny. Každá věc patří jen do jedné z nich, podrobnosti se rozbalují až klepnutím.
 - Barvy ber z proměnných na začátku `web/style.css`, vycházejí z firemní šedé do modra `#2A2F33` a zelené `#95D630`. Nový vzhled přepiš na místě, nepřidávej další vrstvu na konec souboru.
-- Rámeček dej jen tomu, co má něco říct (pole formuláře, vybraný den, den, kde chybí lidi). Plochy odděluje odstín pozadí.
+- Rámeček dej jen tomu, co má něco říct (pole formuláře, vybraný den, nejbližší směna, chybějící docházka nebo lidé). Plochy odděluje odstín šedé.
+- Stav ukazuje barva textu, ikona nebo rámeček, ne zabarvená plocha. Na tmavém pozadí vypadá špatně. Výjimkou jsou hlavní tlačítko, vybrané položky a jména holek a kluků.
+- Ikony jsou v `iconPaths` ve `web/shared.js` a vkládá je `icon()`. Ikona doplňuje text. Sama může stát jen tam, kde má popis pro čtečky nebo legendu.
 - Nadpisy jsou Barlow 800, hlavní nadpis stránky kurzívou. Jiné řezy než 400, 600 a 800 v projektu nejsou.
 - Vedle `#sync` v liště se píše jen to, co se zrovna děje nebo nepovedlo. Když je vše uložené, je prázdný.
 

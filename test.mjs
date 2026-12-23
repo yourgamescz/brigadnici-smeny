@@ -173,7 +173,7 @@ for (const mode of ["vedouci","brigadnik"]) {
     // The calendar shows free places, open duties and own times without opening the day.
     const cell=day=>view.innerHTML.match(new RegExp(`data-pick="${day}"[^>]*>.*?</button>`,"s"))[0];
     run('state.crew["2027-01-18"].openings={labels:2,returns:0};draw()');
-    assert.match(cell("2027-01-18"),/4 volná místa na balení, volné štítky 2".*"slot free">4<.*"slot labels">Š 2</s);
+    assert.match(cell("2027-01-18"),/4 volná místa na balení, volné štítky 2".*"slot free"><svg.*?<\/svg>4<.*"slot labels"><svg.*?<\/svg>2</s);
     assert.match(cell("2027-01-19"),/na balení je plno".*>plno</s);
     assert.match(cell("2027-01-15"),/moje směna, 08:00–13:00".*>8–13</s);
     assert.doesNotMatch(cell("2027-01-20"),/slot/);
@@ -228,7 +228,7 @@ console.log("29 days across two months, one digest, invalid batches fully reject
   await new Promise(resolve=>setImmediate(resolve));
   run('for(const day of ["2027-01-30","2027-02-02"]) draft.set(day,{day,start:"",end:""}); workerTab="cas"; draw()');
   assert.match(view.innerHTML,/Pro všechny dny/);
-  assert.match(view.innerHTML,/disabled>Odeslat 2 žádosti/);
+  assert.match(view.innerHTML,/class="primary send" disabled>.*Odeslat 2 žádosti/);
   run('sharedTime={start:"08:00",end:"07:00"}; applySharedTime()');
   assert.equal(run('ordered().every(e=>problem(e))'),true);
   run('sharedTime.end="14:00"; applySharedTime()');
@@ -236,7 +236,7 @@ console.log("29 days across two months, one digest, invalid batches fully reject
   // A day with its own time keeps it.
   run('Object.assign(draft.get("2027-02-02"),{end:"12:30",own:true}); sharedTime.start="09:00"; applySharedTime(); draw()');
   assert.equal(run('ordered().map(e=>e.start+e.end).join()'),"09:0014:00,08:0012:30");
-  assert.doesNotMatch(view.innerHTML,/disabled>Odeslat/);
+  assert.match(view.innerHTML,/class="primary send" >.*Odeslat 2 žádosti/);
   assert.equal(run('state.availability.length'),0);
   console.log("Shared times, separate overrides, validation and unsent draft OK");
 }

@@ -52,7 +52,7 @@ function monthNavigation() {
   const buttons = monthLabels.map((label, index) => {
     const value = `${shownYear()}-${pad(index + 1)}`;
     const active = value === month;
-    return `<button type="button" data-month="${value}" aria-label="${escapeText(monthLabel(value))}" aria-pressed="${active}"${active ? ' aria-current="date"' : ""}>${locked(value)?"🔒 ":""}${label}</button>`;
+    return `<button type="button" data-month="${value}" aria-label="${escapeText(monthLabel(value))}" aria-pressed="${active}"${active ? ' aria-current="date"' : ""}>${locked(value)?icon("lock"):""}${label}</button>`;
   }).join("");
   const first = parseInt(state.firstDay), count = parseInt(state.lastDay) - first + 1;
   const years = count > 1 ? Array.from({length:count}, (_, index) => {
@@ -83,6 +83,29 @@ function shiftStarted(shift,now=pragueTime()) {
 const weekdays=["Pondělí","Úterý","Středa","Čtvrtek","Pátek","Sobota","Neděle"];
 const duties={packing:"Balení",returns:"Vratky",labels:"Štítky"};
 const dutyLabel=s=>duties[s.duty]||duties.packing;
+// Line icons on a 24 by 24 grid. Duties have theirs under their own key.
+const iconPaths={
+  packing:"M4 8.5 12 4l8 4.5v7.5L12 20.5 4 16zM4 8.5l8 4.5 8-4.5M12 13v7.5",
+  returns:"M8.5 5.5 4 10l4.5 4.5M4.5 10H15a4.5 4.5 0 0 1 0 9h-4",
+  labels:"M4 4.5h7.5L20 13l-7 7-8.5-8.5zM8.2 8.7v.01",
+  home:"M4 11.5 12 4l8 7.5V20h-5.5v-5h-5v5H4z",
+  add:"M4 6.5h16V20H4zM4 10.5h16M8 3.5v3M16 3.5v3M12 12.7v5M9.5 15.2h5",
+  clock:"M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17M12 7.5V12l3 2",
+  check:"m5 12.5 4.5 4.5L19 7.5",
+  cross:"m6.5 6.5 11 11M17.5 6.5l-11 11",
+  waiting:"M7 4h10M7 20h10M8 4c0 4 3 5.5 4 8-1 2.5-4 4-4 8M16 4c0 4-3 5.5-4 8 1 2.5 4 4 4 8",
+  alert:"M12 4.5 3 19.5h18zM12 10.5v4M12 17v.01",
+  pencil:"m4.5 19.5 1-4.5L16 4.5 19.5 8 9 18.5zM13.5 7l3.5 3.5",
+  people:"M9 11.5A3.5 3.5 0 1 0 9 4.5a3.5 3.5 0 0 0 0 7M3 19.5c0-3.300 2.7-5.5 6-5.5s6 2.2 6 5.5M16 4.800a3.5 3.5 0 0 1 0 6.5M17.5 14.300c2.100.7 3.5 2.600 3.5 5.2",
+  plus:"M12 5v14M5 12h14",
+  remove:"M5 7h14M9.5 7V4.5h5V7M7 7l1 12.5h8L17 7",
+  send:"M20.5 3.5 3.5 10l7 3.5 3.5 7zM10.5 13.5l10-10",
+  lock:"M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+  download:"M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14",
+  left:"m15 5-7 7 7 7", right:"m9 5 7 7-7 7"
+};
+const icon=name=>`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${iconPaths[name]}"/></svg>`;
+const dutyTag=duty=>icon(duties[duty]?duty:"packing")+(duties[duty]||duties.packing);
 function dutyField(duty="packing") {
   return `<label>Činnost<select name="duty">${Object.entries(duties).map(([key,label])=>`<option value="${key}" ${key===duty?"selected":""}>${label}</option>`).join("")}</select></label>`;
 }
