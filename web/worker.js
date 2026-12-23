@@ -171,7 +171,7 @@ function planner(shifts,slots) {
     </form>`:""}
     <form data-action="availability">
     ${entries.map(e=>`<div class="period" data-date="${e.day}">
-      <div class="row"><strong>${dateLabel(e.day)}</strong><button type="button" data-pick="${e.day}" aria-label="Odebrat ${dateLabel(e.day)}">Odebrat</button></div>
+      <div class="row"><strong>${dateLabel(e.day)}</strong><button type="button" data-action="toggleDraftDay" data-id="${e.day}" aria-label="Odebrat ${dateLabel(e.day)}">Odebrat</button></div>
       <div class="times">${["start","end"].map(k=>`<label>${k==="start"?"Od":"Do"}<input name="${k}" type="time" value="${escapeText(e[k])}" required></label>`).join("")}</div>
       <small role="status">${problem(e)}</small></div>`).join("")}
     <p class="hint">Odesláním žádosti potvrzuješ, že v uvedené časy můžeš dorazit. Směnu potvrdí vedoucí.</p>

@@ -5,13 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Přihlášení do rozpisu | YourGames</title>
   <link rel="stylesheet" href="/style.css">
+  <script data-cfasync="false" defer src="/account.js"></script>
   <script data-cfasync="false" defer src="/login.js"></script>
 </head>
 <body>
-  <header class="top"><div><!--brand--><span>Rozpis směn</span></div></header>
+  <!--header-->
   <main>
     <section class="panel narrow login">
       <h1>Přihlášení do rozpisu</h1>
+      <p id="signed-in" hidden>V tomhle prohlížeči je přihlášený účet <strong></strong>. <a href="/">Pokračovat do rozpisu</a></p>
       <form id="request-code">
         <p>Zadej svůj e-mail. Pošleme ti šestimístný kód.</p>
         <label>E-mail<input type="email" name="email" autocomplete="email" maxlength="254" required></label>

@@ -6,13 +6,15 @@
   <meta name="robots" content="noindex">
   <title>Registrace brigádníka | YourGames</title>
   <link rel="stylesheet" href="/style.css">
+  <script data-cfasync="false" defer src="/account.js"></script>
   <script data-cfasync="false" defer src="/login.js"></script>
 </head>
 <body>
-  <header class="top"><div><!--brand--><span>Rozpis směn</span></div></header>
+  <!--header-->
   <main>
     <section class="panel narrow login">
       <h1>Registrace brigádníka</h1>
+      <p id="signed-in" hidden>V tomhle prohlížeči je přihlášený účet <strong></strong>. <a href="/">Pokračovat do rozpisu</a></p>
       <form id="request-code">
         <p>Vyplň jméno a e-mail. Na e-mail ti pošleme ověřovací kód a registraci pak schválí vedoucí.</p>
         <label>Jméno a příjmení<input name="name" autocomplete="name" maxlength="80" required></label>

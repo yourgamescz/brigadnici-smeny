@@ -10,10 +10,13 @@ function draw() {
   const shifts = state.shifts.filter(inMonth).sort(compare);
   const slots = locked()?[]:(workerPreview?state.availability:pendingAvailability()).filter(inMonth).sort(compare);
   const planned = shifts.filter(s=>s.status==="confirmed");
-  const heading = `<div class="heading"><div><p>${workerPreview?"Brigádník · Moje směny":"Vedoucí · Měsíční rozpis"}</p><h1>${monthTitle()}</h1></div>${state.canManage===false?"":'<span class="tag">Soukromý test</span>'}</div>${workerPreview?nextShiftPanel()+monthNavigation()+workerMonthHours(planned):monthNavigation()}`;
-  view.innerHTML = workerPreview
+  const heading = `<div class="heading"><div><p>${workerPreview?"Moje směny":"Rozpis směn"}</p><h1>${monthTitle()}</h1></div></div>${workerPreview?nextShiftPanel()+monthNavigation()+workerMonthHours(planned):monthNavigation()}`;
+  // The manager's preview must not look like the manager's own shifts.
+  const strip = workerPreview && state.canManage ? `<p class="preview-strip"><span>Díváš se jako brigádník. Změny se zapíšou k testovacímu brigádníkovi.</span>
+    <a href="?pohled=vedouci&den=${selectedDay}">Zpět do rozpisu</a></p>` : "";
+  view.innerHTML = strip + (workerPreview
     ? workerPage(heading,shifts,slots,planned)
-    : managerPage(heading,shifts,slots,planned);
+    : managerPage(heading,shifts,slots,planned));
 }
 
 function drawTrial(result) {
@@ -24,7 +27,7 @@ function drawTrial(result) {
   switcher.hidden=false;
   switcher.textContent=manager?"Pohled brigádníka":"Pohled vedoucího";
   switcher.href="?test=1&pohled="+(manager?"brigadnik":"vedouci");
-  syncLabel.textContent="Soukromá zkouška";
+  syncLabel.textContent="";
   if(state?.revision===result.revision && state.trial) return;
   dirty=false;
   state=result;
@@ -92,7 +95,7 @@ async function sync(data,{applyRemote=false}={}) {
       view.innerHTML="";
       document.querySelector("#switch-view").hidden=true;
       if(!workerPreview) location.replace("/?pohled=brigadnik");
-      else { syncLabel.textContent="Přístup odepřen"; message("Tento účet nemá přístup k rozpisu.",true); }
+      else { syncLabel.textContent=""; message("Tenhle účet nemá přístup k rozpisu. Ozvi se vedoucímu, nebo se odhlas a použij jiný e-mail.",true); }
       return;
     }
     if(data?.action==="exportHours" && res.ok && res.headers.get("content-type")?.includes("spreadsheetml")) {
@@ -104,7 +107,7 @@ async function sync(data,{applyRemote=false}={}) {
       a.click();
       a.remove();
       setTimeout(()=>URL.revokeObjectURL(file),60000);
-      syncLabel.textContent="Synchronizováno";
+      syncLabel.textContent="";
       message("Výkaz je připravený ke stažení.");
       return;
     }
@@ -120,8 +123,9 @@ async function sync(data,{applyRemote=false}={}) {
     if(result.registration) {
       document.querySelector("#switch-view").hidden=true;
       const waiting=result.registration==="pending";
-      syncLabel.textContent=waiting?"Čeká na schválení":"Registrace";
+      syncLabel.textContent="";
       if(state?.registration!==result.registration) {
+        window.refreshAccount?.();
         dirty=false;
         message("");
         view.innerHTML=waiting
@@ -137,7 +141,7 @@ async function sync(data,{applyRemote=false}={}) {
     }
     if(result.needsName) {
       document.querySelector("#switch-view").hidden=true;
-      syncLabel.textContent="První přihlášení";
+      syncLabel.textContent="";
       if(!state?.needsName) {
         message("");
         view.innerHTML=`<section class="panel narrow">
@@ -152,6 +156,7 @@ async function sync(data,{applyRemote=false}={}) {
       return;
     }
     if(state?.needsName) dirty=false;
+    if(state?.needsName || state?.registration) window.refreshAccount?.();
     if(data?.action==="resendCancellation") {
       message(result.notification==="sent"?"E-mail byl předán k odeslání.":"E-mail se nepodařilo odeslat.",result.notification!=="sent");
       return;
@@ -161,7 +166,7 @@ async function sync(data,{applyRemote=false}={}) {
       return;
     }
     if (remoteChange) clearRemoteChange();
-    syncLabel.textContent="Synchronizováno";
+    syncLabel.textContent="";
     if (result.revision!==state?.revision || applyRemote) {
       if(data?.day) {selectedDay=data.day; month=selectedDay.slice(0,7);}
       const initial=!state || state.needsName;

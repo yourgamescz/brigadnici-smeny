@@ -138,28 +138,54 @@ async function verify(env, challenge, code) {
   });
 }
 
-async function currentSession(env, request) {
+async function requestSessionKey(env, request) {
   const token = request.headers.get("Cookie")?.match(/(?:^|;\s*)__Host-roster-trial=([a-f0-9-]{72})(?:;|$)/)?.[1];
-  if (!token) return null;
-  const key = await digest(env.SESSION_SECRET, "session:" + token);
-  return env.DB.prepare("SELECT email,subject FROM sessions WHERE session_key=? AND expires>?").get(key, nowSeconds());
+  return token ? digest(env.SESSION_SECRET, "session:" + token) : null;
+}
+
+async function currentSession(env, request) {
+  const key = await requestSessionKey(env, request);
+  return key && env.DB.prepare("SELECT email,subject FROM sessions WHERE session_key=? AND expires>?").get(key, nowSeconds());
+}
+
+async function logout(env, request) {
+  const key = await requestSessionKey(env, request);
+  if (key) env.DB.prepare("DELETE FROM sessions WHERE session_key=?").run(key);
+  return reply({ ok: true }, 200, {
+    "Set-Cookie": "__Host-roster-trial=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict",
+  });
+}
+
+// An approved applicant keeps the session. Version 1 means nothing has been revoked since approval.
+const sessionHolds = ({ subject }, member) => member
+  ? subject === memberSubject(member) || (subject === "applicant" && member.version === 1)
+  : subject === "applicant";
+
+// Who the top bar shows as signed in. People only ever get their own name and e-mail here.
+// An archived person stays signed in, the roster just refuses them.
+function accountOf(env, session) {
+  if (!session) return null;
+  const { email } = session;
+  const member = findMember(env.DB, email);
+  if (member?.active !== 0 && !sessionHolds(session, member)) return null;
+  return member ? { name: member.name, email, role: member.role }
+    : { name: findRegistration(env.DB, email)?.name ?? "", email, role: "applicant" };
 }
 
 // Returns the actor for the roster API, or the response that ends the request.
 function authorize(env, session, { mine, trial }) {
   const expired = () => ({ denied: reply({ error: "Přihlas se znovu." }, 401) });
   if (!session) return expired();
-  const { email, subject } = session;
+  const { email } = session;
   const member = findMember(env.DB, email);
   const manager = member?.role === "manager";
   if (!manager && (trial || !mine || env.STAFF_LOGIN_ENABLED !== "yes")) return { denied: forbidden() };
   if (!member) {
-    if (subject !== "applicant") return expired();
+    if (!sessionHolds(session)) return expired();
     return registrationEnabled(env) ? { actor: { applicant: email } } : { denied: forbidden() };
   }
   if (!member.active) return { denied: forbidden() };
-  // An approved applicant keeps the session. Version 1 means nothing has been revoked since approval.
-  if (subject !== memberSubject(member) && !(subject === "applicant" && member.version === 1)) return expired();
+  if (!sessionHolds(session, member)) return expired();
   const account = { account: member.id, version: member.version };
   if (!manager) return { actor: { manager: false, preview: false, id: member.id, ...account,
     limitWindow: env.TEST_SKIP_AVAILABILITY_WINDOW !== "yes" } };
@@ -170,7 +196,7 @@ function authorize(env, session, { mine, trial }) {
 const routes = new Map([
   ["/", ["index.html", "text/html"]], ["/prihlaseni", ["login.html", "text/html"]],
   ["/style.css", ["style.css", "text/css"]], ["/app.js", ["app.js", "text/javascript"]],
-  ["/login.js", ["login.js", "text/javascript"]],
+  ["/account.js", ["account.js", "text/javascript"]], ["/login.js", ["login.js", "text/javascript"]],
 ]);
 
 async function readJson(request, maxBytes) {
@@ -207,16 +233,21 @@ async function readJson(request, maxBytes) {
 const page = (name, type = "text/html", status = 200) =>
   new Response(assets[name], { status, headers: { ...headers, "Content-Type": type + "; charset=utf-8" } });
 
+// The logo and fonts never change under the same name, so browsers may keep them.
+const file = (base64, type) => new Response(Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)),
+  { headers: { ...headers, "Content-Type": type, "Cache-Control": "public, max-age=2592000" } });
+
 async function handleRequest(request, env) {
   const url = new URL(request.url);
-  if (url.pathname === "/yourgames.webp" && request.method === "GET") {
-    const bytes=Uint8Array.from(atob(assets.logo),c=>c.charCodeAt(0));
-    return new Response(bytes,{headers:{...headers,"Content-Type":"image/webp"}});
+  if (request.method === "GET") {
+    const font = url.pathname.match(/^\/fonts\/([a-z0-9-]+\.woff2)$/)?.[1];
+    if (url.pathname === "/yourgames.webp") return file(assets.logo, "image/webp");
+    if (Object.hasOwn(assets.fonts, font)) return file(assets.fonts[font], "font/woff2");
   }
   const asset = routes.get(url.pathname);
   if (asset && request.method === "GET") return page(...asset);
   const registration = request.method === "GET" && url.pathname.match(/^\/registrace(?:\/([^/]*))?\/?$/);
-  if (!registration && !["/api/mine","/api/schedule", "/api/trial/code", "/api/trial/verify", "/api/trial/session"].includes(url.pathname)) {
+  if (!registration && !["/api/mine","/api/schedule", "/api/trial/code", "/api/trial/verify", "/api/account", "/api/logout"].includes(url.pathname)) {
     return reply({ error: "Stránka nebyla nalezena." }, 404);
   }
   if (!env.SESSION_SECRET || !env.sendMail || !env.DB) return failure();
@@ -228,7 +259,9 @@ async function handleRequest(request, env) {
   const open=trial?rehearsal:schedule;
   const mine=url.pathname==="/api/mine";
   const roster=mine || url.pathname==="/api/schedule";
-  if (url.pathname === "/api/trial/session") return reply({ok:Boolean(await currentSession(env,request))});
+  if (url.pathname === "/api/account" && request.method === "GET") {
+    return reply({account:accountOf(env,await currentSession(env,request))});
+  }
   let actor;
   if (roster) {
     const access = authorize(env, await currentSession(env, request), {mine, trial});
@@ -245,7 +278,9 @@ async function handleRequest(request, env) {
   if (error) return reply({error},status);
   if (roster) return open(env,actor,data);
   if (url.pathname === "/api/trial/code") return requestCode(env, request, data, trial);
-  return verify(env, data.challenge, data.code);
+  if (url.pathname === "/api/trial/verify") return verify(env, data.challenge, data.code);
+  if (url.pathname === "/api/logout") return logout(env, request);
+  return reply({ error: "Nepovolený požadavek." }, 405);
 }
 
 export default {

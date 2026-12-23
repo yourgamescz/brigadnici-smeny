@@ -1136,3 +1136,77 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
   assert.match(await show("?pohled=vedouci&den=2031-05-05",closed),/<h1>Prosinec 2028<\/h1>/);
   console.log("Planning, closing and export continue in the next year OK");
 }
+
+{
+  // The top bar shows who is signed in and signing out ends just this one session.
+  const own=new DatabaseSync(":memory:");
+  migrate(own);
+  addManager(own,{email:boss,name:"Jana Vedoucí"});
+  const here={...env,DB:own,STAFF_LOGIN_ENABLED:"yes",SELF_REGISTRATION:"yes"};
+  globalThis.fetch=async(_,options)=>{code=JSON.parse(options.body).text.match(/[0-9]{6}/)?.[0];return {ok:true}};
+  const ask=(path,body,cookie="",extra={})=>worker.fetch(new Request(origin+path,{method:body?"POST":"GET",
+    headers:{cookie,origin,"Content-Type":"application/json",...extra},body:JSON.stringify(body)}),here);
+  const signIn=async details=>{
+    own.exec("DELETE FROM login_codes");
+    const {challenge}=await (await ask("/api/trial/code",details)).json();
+    return (await ask("/api/trial/verify",{challenge,code})).headers.get("set-cookie").split(";")[0];
+  };
+  const who=async cookie=>(await (await ask("/api/account",undefined,cookie)).json()).account;
+  const manage=async(data,cookie)=>{
+    const {revision}=await (await ask("/api/schedule",undefined,cookie)).json();
+    const response=await ask("/api/schedule",{revision,...data},cookie);
+    assert.equal(response.status,200);
+    return response.json();
+  };
+  assert.equal(await who(),null);
+  assert.equal(await who("__Host-roster-trial="+"a".repeat(72)),null);
+  const manager=await signIn({email:boss}), other=await signIn({email:boss});
+  assert.deepEqual(await who(manager),{name:"Jana Vedoucí",email:boss,role:"manager"});
+
+  const {invite}=await manage({action:"rotateInvite"},manager);
+  const email="nova@example.invalid", name="Eva Nová";
+  const eva=await signIn({email,invite,name});
+  assert.deepEqual(await who(eva),{name:"",email,role:"applicant"});
+  const {revision}=await (await ask("/api/mine",undefined,eva)).json();
+  assert.equal((await ask("/api/mine",{action:"register",name,revision},eva)).status,200);
+  assert.deepEqual(await who(eva),{name,email,role:"applicant"});
+  const {registrations}=await (await ask("/api/schedule",undefined,manager)).json();
+  const {members}=await manage({action:"approveRegistration",id:registrations[0].id},manager);
+  assert.deepEqual(await who(eva),{name,email,role:"worker"});
+  const {id}=members.find(person=>person.email===email);
+  // An archived person is refused, but still sees which account it is about and can leave it.
+  await manage({action:"archive",id},manager);
+  assert.equal((await ask("/api/mine",undefined,eva)).status,403);
+  assert.deepEqual(await who(eva),{name,email,role:"worker"});
+  await manage({action:"restore",id},manager);
+  assert.equal(await who(eva),null);
+  assert.equal((await ask("/api/mine",undefined,eva)).status,401);
+
+  assert.equal((await ask("/api/logout",{},manager,{origin:"https://jinde.example.invalid"})).status,403);
+  assert.equal((await ask("/api/logout",undefined,manager)).status,403);
+  assert.ok(await who(manager));
+  const left=await ask("/api/logout",{},manager);
+  assert.equal(left.status,200);
+  assert.match(left.headers.get("set-cookie"),/^__Host-roster-trial=; Path=\/; Max-Age=0; Secure; HttpOnly/);
+  assert.equal(await who(manager),null);
+  assert.equal((await ask("/api/schedule",undefined,manager)).status,401);
+  assert.ok(await who(other));
+  assert.equal((await ask("/api/logout",{})).status,200);
+
+  for(const path of ["/","/prihlaseni","/registrace/"+invite,"/registrace/neplatny"]) {
+    const page=await (await ask(path)).text();
+    assert.match(page,/id="account-button"/);
+    assert.match(page,/<script data-cfasync="false" defer src="\/account.js">/);
+    assert.ok(!page.includes("<!--"+"header"));
+  }
+  const fonts=assets["style.css"].match(/\/fonts\/[^)]+/g);
+  assert.equal(new Set(fonts).size,Object.keys(assets.fonts).length);
+  for(const path of fonts) {
+    const font=await ask(path);
+    assert.equal(font.headers.get("content-type"),"font/woff2");
+    assert.match(font.headers.get("cache-control"),/^public/);
+  }
+  assert.equal((await ask("/fonts/neni.woff2")).status,404);
+  assert.equal((await ask("/")).headers.get("cache-control"),"no-store");
+  console.log("Signed-in account in the top bar, sign-out and fonts OK");
+}

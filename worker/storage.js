@@ -18,7 +18,7 @@ const weekRecord = "week";
 const getSetting = (db, key) => db.prepare("SELECT value FROM settings WHERE key=?").get(key)?.value;
 const setSetting = (db, key, value) => upsert(db, "settings", "key", {key, value:String(value)});
 const findMember = (db, email) => db.prepare("SELECT id,name,email,role,active,version FROM members WHERE email=?").get(email);
-const findRegistration = (db, email) => db.prepare("SELECT id FROM registrations WHERE email=?").get(email);
+const findRegistration = (db, email) => db.prepare("SELECT id,name FROM registrations WHERE email=?").get(email);
 
 function upsert(db, table, key, row) {
   const columns = Object.keys(row);

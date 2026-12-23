@@ -38,6 +38,8 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 | `worker/notifications.js`, `worker/excel.js` | e-maily, export |
 | `web/shared.js`, `web/manager.js`, `web/worker.js`, `web/app.js` | společné funkce, pohled vedoucího, pohled brigádníka, ovládání a ukládání |
 | `web/login.js` | přihlášení i registrace |
+| `web/header.html`, `web/account.js` | horní lišta na všech stránkách: kdo je přihlášený, jeho nabídka a odhlášení |
+| `web/style.css`, `web/fonts/` | vzhled a písmo Barlow (licence OFL je u něj) |
 | `server.mjs`, `config.mjs`, `http.mjs` | provozní server a jeho nastavení |
 | `add-manager.mjs` | přidání vedoucího z příkazové řádky |
 | `mail.mjs` | odesílání e-mailů přes SMTP nebo Resend |
@@ -70,13 +72,16 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 - Svoji roli, přihlašovací e-mail ani účet si vedoucí sám změnit nemůže, aby rozpis nezůstal bez vedoucího.
 - Přihlašuje se jen e-mailem a jednorázovým kódem. Hlavičkám od hostingu se nevěří.
 - Nový brigádník přichází přes `/registrace/<token>`. Přístup k rozpisu dostane až po schválení vedoucím.
+- Kdo je přihlášený, vrací `/api/account`, každému jen jeho vlastní jméno a e-mail. Odhlášení (`/api/logout`) ukončí jen to jedno zařízení.
 - Schválený e-mail se přes registraci normálně přihlásí. Neznámému e-mailu přihlášení řekne, ať požádá o registrační odkaz.
 
 ## Texty a UX
 
 - Česky, tykat, krátké věty. Hláška má říct, co se stalo a co má člověk udělat.
 - Brigádník používá hlavně mobil. Každou jeho obrazovku zkontroluj na šířce 375 px.
-- Barvy ber z proměnných v `web/style.css`.
+- Barvy ber z proměnných na začátku `web/style.css`, vycházejí z firemní šedé do modra `#2A2F33` a zelené `#95D630`. Nový vzhled přepiš na místě, nepřidávej další vrstvu na konec souboru.
+- Nadpisy jsou Barlow 800, hlavní nadpis stránky kurzívou. Jiné řezy než 400, 600 a 800 v projektu nejsou.
+- Vedle `#sync` v liště se píše jen to, co se zrovna děje nebo nepovedlo. Když je vše uložené, je prázdný.
 
 ## Než změnu odevzdáš
 
