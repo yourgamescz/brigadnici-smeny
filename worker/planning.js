@@ -7,6 +7,20 @@ function interval(data) {
   return start >= 0 && end > start ? {start,end} : null;
 }
 
+const isDay = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
+const plannable = (plan, day) => isDay(day) && day >= plan.firstDay && day <= plan.lastDay;
+const plannableMonth = (plan, month) => typeof month === "string" && plannable(plan, month + "-01");
+
+function plannableDays(plan) {
+  const days = [];
+  for (const date = new Date(plan.firstDay); ; date.setUTCDate(date.getUTCDate() + 1)) {
+    const day = date.toISOString().slice(0,10);
+    if (day > plan.lastDay) return days;
+    days.push(day);
+  }
+}
+
 const forbidden = () => reply({error:"K této akci nemáš oprávnění."},403);
 const teamActions = ["addMember","editMember","archive","restore","deleteMember"];
 function profileName(value) {
@@ -53,9 +67,8 @@ function manage(plan,data,env) {
   const rateHistory=person?.rateHistory?.slice()||[];
   if(rate!== (person?.hourlyRate??null) || data.rateFrom){
     const from=data.rateFrom;
-    if(typeof from!=="string"||!/^2027-\d{2}-\d{2}$/.test(from)||!Number.isFinite(Date.parse(from))||
-      !new Date(from).toISOString().startsWith(from))return "Při změně sazby vyber datum účinnosti v roce 2027.";
-    if(!rateHistory.length && person?.hourlyRate)rateHistory.push({from:"2027-01-01",rate:person.hourlyRate});
+    if(!plannable(plan,from))return "Při změně sazby vyplň, od kterého dne platí.";
+    if(!rateHistory.length && person?.hourlyRate)rateHistory.push({from:plan.firstDay,rate:person.hourlyRate});
     const existing=rateHistory.find(entry=>entry.from===from);
     if(existing)existing.rate=rate;
     else rateHistory.push({from,rate});
@@ -68,15 +81,12 @@ function manage(plan,data,env) {
     Object.assign(person,{name,email,group,hourlyRate:latest,rateHistory});
   }
 }
-// Monday first. Composition is a planning note, never an eligibility rule.
-function defaultCapacity() {
-  return {week:[[2,2],[4,2],[4,2],[4,2],[2,2],[0,0],[0,0]],days:{}};
-}
 const pragueClock = new Intl.DateTimeFormat("sv-SE",{
   timeZone:"Europe/Prague",year:"numeric",month:"2-digit",
   day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"
 });
 
+// Capacity is Monday first. Composition is a planning note, never an eligibility rule.
 function capacityOn(plan, day) {
   const weekday = (new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7;
   const pair = plan.capacity.days[day] || plan.closed[day.slice(0,7)]?.week?.[weekday] || plan.capacity.week[weekday];
@@ -103,11 +113,9 @@ function setCapacity(plan,data) {
     return;
   }
   const day=data.day;
-  if(typeof day!=="string"||!/^2027-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||
-    !new Date(day).toISOString().startsWith(day)) return "Neplatné datum.";
+  if(!plannable(plan,day)) return "Neplatné datum.";
   if(data.action==="setDayClosed") {
     if(typeof data.closed!=="boolean")return "Neplatný stav dne.";
-    plan.capacity.closedDays??={};
     if(data.closed)plan.capacity.closedDays[day]=true;
     else delete plan.capacity.closedDays[day];
   } else if(data.action==="resetCapacity") delete plan.capacity.days[day];
@@ -165,8 +173,7 @@ function workerCrew(plan,actor,now) {
   const ownDays=new Set(plan.shifts.filter(s=>s.status==="confirmed"&&s.worker===actor.id).map(s=>s.day));
   const names=new Map(plan.members.map(person=>[person.id,person.name]));
   const byDay=new Map();
-  for(let date=new Date("2027-01-01T12:00:00Z");date.getUTCFullYear()===2027;date.setUTCDate(date.getUTCDate()+1)){
-    const day=date.toISOString().slice(0,10);
+  for(const day of plannableDays(plan)){
     if(actor.preview||ownDays.has(day)||(!plan.closed[day.slice(0,7)]&&(actor.limitWindow===false||availableWindow(day,1440,now))))
       byDay.set(day,new Map());
   }
@@ -198,8 +205,7 @@ function project(plan,actor) {
     const replacements=Object.fromEntries(plan.shifts.filter(s=>s.status==="open")
       .map(s=>[s.id,candidates(plan,s).map(a=>a.id)]));
     const reports={};
-    for(let i=1;i<=12;i++) {
-      const month="2027-"+String(i).padStart(2,"0");
+    for(const month of new Set(plannableDays(plan).map(day=>day.slice(0,7)))) {
       reports[month]=plan.closed[month]?.report||monthlyReport(plan,month);
     }
     return {...plan,reports,replacements,role:"manager",canManage:true};
@@ -225,7 +231,7 @@ function project(plan,actor) {
   const offerRequests = plan.offerRequests.filter(r => own(r) && r.status !== "confirmed")
     .map(({id,shift,day,start,end,duty,status}) => ({id,shift,day,start,end,duty,status}));
   return {
-    role:"worker", canManage:actor.preview,
+    role:"worker", canManage:actor.preview, firstDay:plan.firstDay, lastDay:plan.lastDay,
     closed:Object.fromEntries(Object.keys(plan.closed).map(m => [m,true])),
     availability:plan.availability.filter(own), shifts, crew, ownOutcomes, offerRequests
   };
@@ -285,13 +291,12 @@ function change(plan, data, actor) {
   if(action==="reschedule") {
     if(!actor.manager||shift?.status!=="confirmed")return missing;
     if(shift.actual)return "Směna má zapsanou docházku.";
-    if(!time||typeof day!=="string"||!/^2027-\d{2}-\d{2}$/.test(day)||
-      !Number.isFinite(Date.parse(day))||!new Date(day).toISOString().startsWith(day))return invalid;
+    if(!time||!plannable(plan,day))return invalid;
     if(plan.capacity.closedDays?.[day])return "Tento den je zavřený.";
     const next={day,...time};
     if(shifts.some(s=>s!==shift&&s.status==="confirmed"&&s.worker===shift.worker&&overlaps(s,next)))return conflict;
     if(shift.day===day&&shift.start===time.start&&shift.end===time.end)return "Čas směny se nezměnil.";
-    (shift.changes??=[]).push({kind:"rescheduled",at:nowSeconds(),before:{day:shift.day,start:shift.start,end:shift.end},after:next});
+    shift.changes.push({kind:"rescheduled",at:nowSeconds(),before:{day:shift.day,start:shift.start,end:shift.end},after:next});
     Object.assign(shift,next);
     return;
   }
@@ -307,8 +312,7 @@ function change(plan, data, actor) {
   if(action==="editAvailability" && (!slot||slot.worker!==actor.id))return missing;
   if (["availability","editAvailability","shift"].includes(action)) {
     if(plan.capacity.closedDays?.[day])return "Tento den je zavřený.";
-    if (!time || typeof day !== "string" || !/^2027-\d\d-\d\d$/.test(day)
-      || !Number.isFinite(Date.parse(day)) || !new Date(day).toISOString().startsWith(day)) return invalid;
+    if (!time || !plannable(plan,day)) return invalid;
     const item = {id:crypto.randomUUID(),day,...time};
     if (worker && shifts.some(s => s.worker===worker && s.status === "confirmed" && overlaps(s,item))) return conflict;
     if (action === "availability" || action==="editAvailability") {
@@ -324,7 +328,8 @@ function change(plan, data, actor) {
       if(worker) item.worker=worker;
       item.status = id ? "confirmed" : "open";
       if(id)item.confirmedAt=nowSeconds();
-      if(data.duty && data.duty!=="packing")item.duty=data.duty;
+      item.duty=data.duty??"packing";
+      item.changes=[];
       if (slot) availability.splice(availability.indexOf(slot),1);
       shifts.push(item);
     }

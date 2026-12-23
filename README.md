@@ -31,7 +31,7 @@ Přihlašuje se e-mailem a jednorázovým kódem. Relace patří ověřenému e-
 
 ## Nasazení
 
-Prototyp očekává prostředí Cloudflare Workers a připojení k D1. Cílem je vlastní server, viz [docs/AUDIT.md](docs/AUDIT.md). Před nasazením spusť migrace z `drizzle/`.
+Aplikace potřebuje Node.js 24 a databázi SQLite. Na Cloudflare Workers už neběží. Provozní server pro droplet teprve vznikne, viz [docs/AUDIT.md](docs/AUDIT.md). Migrace z `drizzle/` spouští `openDatabase()` v `db.mjs`.
 
 | Proměnná | Význam |
 | --- | --- |

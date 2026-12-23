@@ -40,7 +40,7 @@ function memberForm(person) {
     <label>Jméno${person?.name?"":" (nepovinné)"}<input name="name" maxlength="80" autocomplete="off" value="${escapeText(person?.name)}" ${person?.name?"required":""}></label>
     <label>Zařazení<select name="group"><option value="">Bez zařazení</option><option value="girls" ${person?.group==="girls"?"selected":""}>Holka</option><option value="boys" ${person?.group==="boys"?"selected":""}>Kluk</option></select></label>
     <label>Interní sazba (Kč/h)<input type="number" name="hourlyRate" min="0.01" max="100000" step="0.01" value="${escapeText(person?.hourlyRate)}"></label>
-    <label>Nová sazba platí od<input type="date" name="rateFrom" min="2027-01-01" max="2027-12-31"></label>
+    <label>Nová sazba platí od<input type="date" name="rateFrom" min="${state.firstDay}" max="${state.lastDay}"></label>
     <button class="primary">${person?"Uložit změny":"Přidat brigádníka"}</button></form>`;
 }
 function registrationPanel() {
@@ -72,7 +72,7 @@ function internalCounters(person) {
   for(const shift of state.shifts){
     if(shift.worker!==person.id||shift.status!=="confirmed"||!shift.actual)continue;
     const minutes=shift.actual.end-shift.actual.start;
-    yearly+=minutes;
+    if(shift.day.startsWith(shownYear()+"-"))yearly+=minutes;
     if(shift.day.startsWith(month+"-")){
       monthly+=minutes;
       const rate=person.rateHistory?.length?person.rateHistory.filter(entry=>entry.from<=shift.day).at(-1)?.rate:person.hourlyRate;
@@ -94,7 +94,7 @@ function internalCounterPanel(person) {
       :`Měsíc ${crowns(c.estimate)} / 12 499 Kč · odhad`} ${c.monthAlert?"· Překročeno":c.monthNear?"· Blíží se hranice":""}</div>
   </div>`;
 }
-function shiftOutcomeCounts(person,period=year) {
+function shiftOutcomeCounts(person,period=shownYear()) {
   const inYear=row=>row.worker===person.id&&row.day.startsWith(period+"-");
   const own=(state.requests||[]).filter(row=>inYear(row)&&row.status==="approved").length;
   const outcomes=(state.outcomes||[]).filter(inYear);
@@ -103,7 +103,7 @@ function shiftOutcomeCounts(person,period=year) {
 }
 function outcomePanel(person) {
   const c=shiftOutcomeCounts(person);
-  return `<div class="internal-counters"><small>Historie směn · ${year}</small>
+  return `<div class="internal-counters"><small>Historie směn · ${shownYear()}</small>
     <div>Zrušil brigádník <strong>${c.own}</strong></div>
     <div>Zrušil vedoucí <strong>${c.manager}</strong></div>
     <div>Nedorazil <strong>${c.noShow}</strong></div></div>`;
@@ -150,7 +150,7 @@ function teamPanel(shifts) {
     const own=shifts.filter(s=>s.worker===p.id);
     const unused=![...state.shifts,...state.availability,...(state.requests||[]),...(state.outcomes||[])].some(s=>s.worker===p.id || s.absent===p.id);
     return `<details class="member"><summary>${escapeText(p.name || "Čeká na jméno · "+p.email)} · ${total(own)}</summary>
-      <h3>${monthLabels[Number(month.slice(-2))-1]} 2027</h3>
+      <h3>${monthTitle()}</h3>
       <p>Plánováno ${total(own)} · Odpracováno ${total(own.filter(s=>s.actual).map(s=>s.actual))} · Schváleno ${total(own.filter(s=>s.approved).map(s=>s.actual))}</p>
       ${own.map(s=>`<button class="person" data-day="${s.day}">${dateLabel(s.day)} · ${stamp(s)}${s.actual?" · Odpracováno "+stamp(s.actual):""}</button>`).join("")||"<p>Žádné potvrzené směny.</p>"}
       ${internalCounterPanel(p)}${outcomePanel(p)}${requestHistory(p.id)}${memberForm(p)}
@@ -204,7 +204,7 @@ const capHeader='<div class="cap-fields cap-head"><span>Den</span><span>Holky</s
 function weekPanel() {
   if(!state.capacity) return "";
   return `<details class="panel team"><summary>Kapacita na týden</summary>
-    <p class="hint">Nastavení platí pro celý rok 2027. Výjimky u jednotlivých dat zůstanou zachované. Počítá se každý potvrzený člověk jednou za den.</p>
+    <p class="hint">Nastavení platí pro celý rozpis kromě uzavřených měsíců. Výjimky u jednotlivých dat zůstanou zachované. Počítá se každý potvrzený člověk jednou za den.</p>
     <form data-action="weekCapacity">${capHeader}${state.capacity.week.map((pair,i)=>capacityFields(weekdays[i],pair)).join("")}
     <button class="primary">Uložit týdenní kapacitu</button></form></details>`;
 }
@@ -213,12 +213,12 @@ const pendingAvailability = () => state.availability.filter(a => !locked(a.day) 
 
 function upcomingPanel() {
   const {day}=pragueTime();
-  const start=day<`${year}-01-01`?`${year}-01-01`:day;
+  const start=day<state.firstDay?state.firstDay:day;
   const days=Array.from({length:7},(_,offset)=>{
     const date=new Date(start+"T12:00:00Z");
     date.setUTCDate(date.getUTCDate()+offset);
     return date.toISOString().slice(0,10);
-  }).filter(day=>day.startsWith(year+"-"));
+  }).filter(day=>!(day>state.lastDay));
   const rows=days.map(day=>{
     if(locked(day)) return "";
     const {count,goal}=coverage(day,state.shifts);
@@ -290,8 +290,8 @@ function attendanceQueue(planned) {
 
 function calendar(shifts, slots) {
   const m = Number(month.slice(-2));
-  const offset = (new Date(year,m-1,1).getDay()+6)%7;
-  const cells = Array.from({length:new Date(year,m,0).getDate()},(_,i)=>{
+  const offset = (new Date(shownYear(),m-1,1).getDay()+6)%7;
+  const cells = Array.from({length:new Date(shownYear(),m,0).getDate()},(_,i)=>{
     const day = month+"-"+pad(i+1);
     const list = shifts.filter(onDay(day));
     const c=coverage(day,list);
@@ -376,7 +376,7 @@ function managerShiftRow(shift) {
           ${open?coverPanel(shift):""}
           ${shift.denied?"<p>Žádost byla zamítnuta. Směna platí.</p>":""}
           ${!open&&!shift.actual?`<form class="inline" data-action="reschedule" data-id="${shift.id}">
-            <label>Nový den<input name="day" type="date" min="2027-01-01" max="2027-12-31" value="${shift.day}" required></label>
+            <label>Nový den<input name="day" type="date" min="${state.firstDay}" max="${state.lastDay}" value="${shift.day}" required></label>
             <label>Od<input name="start" type="time" value="${clock(shift.start)}" required></label>
             <label>Do<input name="end" type="time" value="${clock(shift.end)}" required></label>
             <button>Změnit termín</button></form>`:""}

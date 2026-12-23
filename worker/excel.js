@@ -29,6 +29,7 @@ function excelReport(report,month,closed) {
   const rel="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
   const relationships=links=>`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${links.map(([kind,path],i)=>`<Relationship Id="rId${i+1}" Type="${rel}/${kind}" Target="${path}"/>`).join("")}</Relationships>`;
   const monthName="Leden Únor Březen Duben Květen Červen Červenec Srpen Září Říjen Listopad Prosinec".split(" ")[Number(month.slice(5))-1];
+  const year=month.slice(0,4);
   const ascii=monthName.normalize("NFD").replace(/[\u0300-\u036f]/g,"");
   const version=closed?.version||1;
   const exportDate=new Date((closed?.at??nowSeconds())*1000).toISOString().slice(0,10);
@@ -39,7 +40,7 @@ function excelReport(report,month,closed) {
   const last=4+report.rows.length;
   const sum=report.rows.reduce((n,r)=>n+r.approved,0);
   const table=[
-    row(1,label("A1","YourGames · "+monthName+" 2027",1)),
+    row(1,label("A1","YourGames · "+monthName+" "+year,1)),
     row(2,label("A2",status,2)),
     row(3,label("A3","Jméno a příjmení",3)+label("B3","Schválené hodiny",3)),
     ...report.rows.map((r,i)=>row(i+4,label("A"+(i+4),r.name,0)+`<c r="B${i+4}" s="4"><v>${r.approved/60}</v></c>`)),
@@ -58,5 +59,5 @@ function excelReport(report,month,closed) {
     <cellXfs count="6">${xf(0,0)}${xf(1,2)}${xf(2,0)}${xf(2,3)}${xf(0,0,164)}${xf(2,3,164)}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
     "xl/worksheets/sheet1.xml":`<worksheet xmlns="${ns}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:B${last}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="3" topLeftCell="A4" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="43" customWidth="1"/><col min="2" max="2" width="25" customWidth="1"/></cols><sheetData>${table}</sheetData><mergeCells count="2"><mergeCell ref="A1:B1"/><mergeCell ref="A2:B2"/></mergeCells><pageSetup paperSize="9" fitToWidth="1" fitToHeight="0"/></worksheet>`
   };
-  return new Response(workbookZip(files),{headers:{...headers,"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","Content-Disposition":`attachment; filename="YourGames_${ascii}_2027${closed?"_revize-"+version+"_"+exportDate:"_predbezny"}.xlsx"`}});
+  return new Response(workbookZip(files),{headers:{...headers,"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","Content-Disposition":`attachment; filename="YourGames_${ascii}_${year}${closed?"_revize-"+version+"_"+exportDate:"_predbezny"}.xlsx"`}});
 }

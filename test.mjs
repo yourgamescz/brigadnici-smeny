@@ -2,34 +2,19 @@ import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 import { assets } from "./build.mjs";
+import { migrate } from "./db.mjs";
 
 const {default:worker} = await import("./dist/server/index.js");
 const RealDate = Date;
-const fixtureNow = Date.parse("2026-12-22T12:00:00Z");
+let fixtureNow = Date.parse("2026-12-22T12:00:00Z");
 globalThis.Date = class extends RealDate {
   constructor(...args) { super(...(args.length ? args : [fixtureNow])); }
   static now() { return fixtureNow; }
 };
 const db = new DatabaseSync(":memory:");
-for (const name of ["0000_email_login","0001_schedule","0002_email_identity"]) db.exec(readFileSync("drizzle/"+name+".sql","utf8"));
-const DB={
-  prepare(sql){return {bind(...values){
-    const query=db.prepare(sql);
-    return {first:()=>query.get(...values),run:()=>query.run(...values)};
-  }}},
-  batch(statements) {
-    db.exec("BEGIN");
-    try {
-      const results = statements.map(statement=>statement.run());
-      db.exec("COMMIT");
-      return results;
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
-  }
-};
-const env={DB,TEST_SKIP_AVAILABILITY_WINDOW:"yes",ROSTER_SECONDARY_EMAIL:"account@example.invalid",RESEND_API_KEY:"example",TEST_LOGIN_EMAIL:"trial@example.invalid"};
+db.exec("PRAGMA foreign_keys=ON");
+migrate(db);
+const env={DB:db,TEST_SKIP_AVAILABILITY_WINDOW:"yes",ROSTER_SECONDARY_EMAIL:"account@example.invalid",RESEND_API_KEY:"example",TEST_LOGIN_EMAIL:"trial@example.invalid"};
 let code;
 const mails=[];
 globalThis.fetch=async (_,options)=>{
@@ -63,7 +48,13 @@ async function write(cookie,action,data={},status=200){
   const {revision}=await read(cookie);
   const result=await call({revision,action,...data},cookie,["availability","withdraw","absence","accept","requestOffer","withdrawOffer"].includes(action)?"/api/mine":"/api/schedule");
   assert.equal(result.status,status,await result.clone().text());
-  return result.json();
+  const saved=await result.json();
+  // What the server answers right after a change is what it reads back from the tables.
+  if(status===200 && saved.canManage) {
+    const {notification,...answer}=saved;
+    if(answer.role==="manager") assert.deepEqual(await read(cookie),answer);
+  }
+  return saved;
 }
 await write(phone,"availability",{...times,day:"2027-02-29"},400);
 assert.equal(mails.length,0);
@@ -115,11 +106,12 @@ assert.equal((await (await call(undefined,phone,"/api/mine")).json()).outcomes,u
 assert.equal((await read(phone)).shifts.length,0);
 console.log("Two sessions, schedule sync, validation, conflict, hours, absence and removal OK");
 import vm from "node:vm";
+const bounds={firstDay:"2027-01-01",lastDay:"2027-12-31"};
 for (const mode of ["vedouci","brigadnik"]) {
   const handlers={};
   const view={classList:{toggle(){}},querySelector:()=>null,addEventListener(type,fn){handlers[type]=fn}};
   const document={querySelector:()=>view,addEventListener(){}};
-  const context={document,history:{replaceState(){}},location:{search:"?pohled="+mode+"&den="+shift.day},URLSearchParams,AbortSignal,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>({revision:1,shifts:[shift],availability:[]})})};
+  const context={document,history:{replaceState(){}},location:{search:"?pohled="+mode+"&den="+shift.day},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>({...bounds,revision:1,shifts:[shift],availability:[]})})};
   vm.runInNewContext(assets["app.js"],context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.match(view.innerHTML,/5 h/);
@@ -190,7 +182,7 @@ console.log("29 days across two months, one digest, invalid batches fully reject
 {
   const view={classList:{toggle(){}},addEventListener(){}};
   const document={querySelector:()=>view,addEventListener(){}};
-  const context=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled=brigadnik"},URLSearchParams,AbortSignal,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>({revision:1,shifts:[],availability:[]})})});
+  const context=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled=brigadnik"},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>({...bounds,revision:1,shifts:[],availability:[]})})});
   const run=source=>vm.runInContext(source,context);
   run(assets["app.js"]);
   await new Promise(resolve=>setImmediate(resolve));
@@ -219,7 +211,7 @@ console.log("29 days across two months, one digest, invalid batches fully reject
   assert.equal(batch.length,1);
   const view={classList:{toggle(){}},addEventListener(){}};
   const document={querySelector:()=>view,addEventListener(){}};
-  const context=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled=vedouci"},URLSearchParams,AbortSignal,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>before})});
+  const context=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled=vedouci"},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>before})});
   const run=source=>vm.runInContext(source,context);
   run(assets["app.js"]);
   await new Promise(resolve=>setImmediate(resolve));
@@ -439,7 +431,7 @@ assert.ok(!(await mine(4,await staffLogin(4))).needsName);
 {
  const view={classList:{toggle(){}},addEventListener(){}};
  const document={querySelector:()=>view,addEventListener(){}};
- const ctx=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled=brigadnik"},URLSearchParams,AbortSignal,window:document,setInterval(){},fetch:async(_,opts)=>({ok:true,json:async()=>opts.body?completed:profilePending})});
+ const ctx=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled=brigadnik"},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async(_,opts)=>({ok:true,json:async()=>opts.body?completed:profilePending})});
  vm.runInContext(assets["app.js"],ctx);
  await new Promise(resolve=>setImmediate(resolve));
  assert.match(view.innerHTML,/Jméno a příjmení/);
@@ -481,7 +473,7 @@ console.log("Absence mail, note privacy, full coverage, permissions, stale revis
 {
  const view={classList:{toggle(){}},addEventListener(){}};
  const document={querySelector:()=>view,addEventListener(){}};
- const ctx=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled=vedouci&den=2027-06-01"},URLSearchParams,AbortSignal,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>ready})});
+ const ctx=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled=vedouci&den=2027-06-01"},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>ready})});
  vm.runInContext(assets["app.js"],ctx);
  await new Promise(resolve=>setImmediate(resolve));
  assert.match(view.innerHTML,/Najít náhradu \(1\)/);
@@ -517,7 +509,7 @@ console.log("Absence mail, note privacy, full coverage, permissions, stale revis
  await act(2,two,{...data,action:"reopenHours"},403);
  const view={classList:{toggle(){}},addEventListener(){}};
  const document={querySelector:()=>view,addEventListener(){}};
- const ctx=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled=vedouci&den="+assigned.day},URLSearchParams,AbortSignal,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>approved})});
+ const ctx=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled=vedouci&den="+assigned.day},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>approved})});
  vm.runInContext(assets["app.js"],ctx);
  await new Promise(resolve=>setImmediate(resolve));
  assert.match(view.innerHTML,/Schváleno<strong>7,75 h/);
@@ -538,7 +530,7 @@ console.log("Absence mail, note privacy, full coverage, permissions, stale revis
 for(const [mode,plan] of [["vedouci",pending],["brigadnik",missing]]) {
  const view={classList:{toggle(){}},addEventListener(){}};
  const document={querySelector:()=>view,addEventListener(){}};
- const ctx=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled="+mode+"&den=2027-01-15"},URLSearchParams,AbortSignal,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>plan})});
+ const ctx=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled="+mode+"&den=2027-01-15"},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>plan})});
  vm.runInContext(assets["app.js"],ctx);
  await new Promise(resolve=>setImmediate(resolve));
  if(mode==="vedouci"){
@@ -667,7 +659,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  for(const [data,pattern] of [[fresh,/Odeslat žádost/],[waiting,/Žádost odeslána/],[queue,/Schválit.*Zamítnout/]]){
    const view={classList:{toggle(){}},addEventListener(){}};
    const document={querySelector:()=>view,addEventListener(){}};
-   const ctx=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled="+(data===queue?"vedouci":"brigadnik")},URLSearchParams,AbortSignal,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>data})});
+   const ctx=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled="+(data===queue?"vedouci":"brigadnik")},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>data})});
    vm.runInContext(assets["app.js"],ctx);
    await new Promise(resolve=>setImmediate(resolve));
    assert.match(view.innerHTML,pattern);
@@ -762,7 +754,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  for(const [data,pattern] of [[start,/Odeslat žádost/],[pending,/Přejít ke schválení/],[queue,/Schválit.*Zamítnout/],[done,/Vynulovat zkoušku/]]){
    const view={classList:{toggle(){}},addEventListener(){}};
    const document={querySelector:()=>view,addEventListener(){}};
-   const ctx=vm.createContext({document,history:{replaceState(){}},location:{search:"?test=1&pohled="+(data.registrations?"vedouci":"brigadnik")},URLSearchParams,AbortSignal,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>data})});
+   const ctx=vm.createContext({document,history:{replaceState(){}},location:{search:"?test=1&pohled="+(data.registrations?"vedouci":"brigadnik")},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>data})});
    vm.runInContext(assets["app.js"],ctx);
    await new Promise(resolve=>setImmediate(resolve));
    assert.match(view.innerHTML,pattern);
@@ -882,14 +874,15 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
     },
     addEventListener(){}
   };
-  const loader={revision:1,canManage:false,shifts:[],availability:[],crew:{}};
+  const loader={...bounds,revision:1,canManage:false,shifts:[],availability:[],crew:{}};
   const remote={...loader,revision:2};
-  let active=loader;
+  let active=loader, posted;
   const context=vm.createContext({
     document,history:{replaceState(){}},location:{search:"?pohled=brigadnik"},
-    URLSearchParams,AbortSignal,window:document,setInterval(){},
+    URLSearchParams,AbortSignal,Date,window:document,setInterval(){},
     fetch:async(_,opts)=>opts.method
-      ? {ok:false,status:409,json:async()=>({error:"Rozpis se změnil."})}
+      ? posted ? (posted.push(JSON.parse(opts.body)),{ok:true,status:200,json:async()=>({...loader,revision:4})})
+        : {ok:false,status:409,json:async()=>({error:"Rozpis se změnil."})}
       : {ok:true,status:200,json:async()=>active}
   });
   const run=source=>vm.runInContext(source,context);
@@ -902,10 +895,31 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
   active=remote;
   await run("sync()");
   assert.equal(run("state.revision"),1);
+  // The label admits the clash, the draft stays and other work can still be saved.
+  assert.equal(controls.get("#sync").textContent,"Neuloženo");
   await run("sync(undefined,{applyRemote:true})");
   assert.equal(run("state.revision"),2);
   assert.equal(run('draft.get("2027-01-03").start'),"08:00");
   assert.equal(controls.get("#refresh-schedule").hidden,true);
+  // A change elsewhere is only announced. Saving goes on and names the revision the person was looking at.
+  active={...loader,revision:3};
+  run("dirty=true");
+  await run("sync()");
+  assert.equal(run("state.revision"),2);
+  assert.equal(controls.get("#sync").textContent,"Nové změny");
+  posted=[];
+  await run('save({action:"withdraw",id:"x"})');
+  assert.deepEqual(posted,[{revision:2,action:"withdraw",id:"x"}]);
+  assert.equal(run("state.revision"),4);
+  assert.equal(controls.get("#refresh-schedule").hidden,true);
+  // Nor does a refresh redraw the page under someone who is just filling in a field.
+  active={...loader,revision:5};
+  document.activeElement={matches:()=>true};
+  await run("sync()");
+  assert.equal(run("state.revision"),4);
+  document.activeElement=null;
+  await run("sync()");
+  assert.equal(run("state.revision"),5);
   console.log("Souběžná změna nevymaže rozpracovanou žádost a lze ji načíst bez opakovaného zápisu.");
 }
 
@@ -921,14 +935,29 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
 }
 
 {
-  const {revision}=await read(desktop);
-  const contenders=["2027-08-03","2027-08-04"].map(day=>({...times,day,revision,action:"shift"}));
-  const outcomes=await Promise.all(contenders.map(entry=>call(entry,desktop)));
-  assert.deepEqual(outcomes.map(result=>result.status).sort(),[200,409]);
+  // Unrelated changes sent at the same moment are all stored, only a clash over one record is refused.
+  const {revision,shifts}=await read(desktop);
+  const send=entries=>Promise.all(entries.map(async entry=>(await call({revision,...entry},desktop)).status));
+  const days=["2027-08-03","2027-08-04","2027-08-05"];
+  assert.deepEqual(await send(days.map(day=>({...times,day,action:"shift"}))),[200,200,200]);
   const after=await read(desktop);
-  assert.equal(after.revision,revision+1);
-  assert.equal(after.shifts.filter(s=>contenders.some(entry=>entry.day===s.day)).length,1);
-  console.log("Dva souběžné zápisy stejné revize neuloží dva výsledky ani nepřepíšou jeden druhého.");
+  assert.equal(after.revision,revision+3);
+  assert.equal(after.shifts.length,shifts.length+3);
+  const {id}=shifts.find(shift=>shift.status==="open");
+  assert.deepEqual((await send(["returns","packing"].map(duty=>({action:"setDuty",id,duty})))).sort(),[200,409]);
+  // The week form replaces all days at once, so an older copy must not undo a newer one.
+  const week=after.capacity.week;
+  assert.deepEqual((await send([1,2].map(n=>({action:"weekCapacity",week:[[n,n],...week.slice(1)]})))).sort(),[200,409]);
+  for(const wrong of [undefined,"1",-1,revision+1000]) await write(desktop,"weekCapacity",{week,revision:wrong},409);
+  await write(desktop,"weekCapacity",{week});
+  // A record withdrawn meanwhile is a clash as well, not a missing permission.
+  const slot=(await act(4,four,{action:"availability",day:"2027-01-22",start:"08:00",end:"12:00"})).availability.at(-1);
+  const seen=(await read(desktop)).revision;
+  await act(4,four,{action:"withdraw",id:slot.id});
+  await write(desktop,"shift",{id:slot.id,day:slot.day,start:"08:00",end:"12:00",revision:seen},409);
+  await act(4,four,{action:"withdraw",id:slot.id,revision:seen},409);
+  await act(4,four,{action:"withdraw",id:slot.id},403);
+  console.log("Souběžné zápisy: nesouvisející změny projdou všechny, kolize se hlásí jen u stejného záznamu.");
 }
 
 {
@@ -942,7 +971,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
       return controls.get(selector);
     }};
     const context=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled=brigadnik"},
-      URLSearchParams,AbortSignal,window:document,setInterval(){},console:{error:error=>logged.push(error)},fetch});
+      URLSearchParams,AbortSignal,Date,window:document,setInterval(){},console:{error:error=>logged.push(error)},fetch});
     vm.runInContext(assets["app.js"],context);
     await new Promise(resolve=>setImmediate(resolve));
     return {label:controls.get("#sync").textContent,text:controls.get("#feedback").textContent,logged:logged.length};
@@ -970,4 +999,99 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
   assert.match(lines[1],/Resend odpověděl 403/);
   assert.ok(!lines.join().includes("tajny-token") && !lines.join().includes("@example"));
   console.log("Program errors differ from lost connection and the server log is useful without personal data OK");
+}
+
+{
+  // Data of the prototype, one JSON including its older shapes, move to tables without a loss.
+  const old=new DatabaseSync(":memory:");
+  old.exec("PRAGMA foreign_keys=ON");
+  migrate(old,3);
+  const day="2027-03-02", slot={day,start:480,end:780}, member="m-1";
+  const payload={
+    members:[{id:member,name:"Jana",email:"jana@example.invalid",group:"girls",hourlyRate:150,active:true,version:2,
+      rateHistory:[{from:"2027-01-01",rate:140},{from:"2027-03-01",rate:150}]},
+      {id:"m-2",name:"",email:"petr@example.invalid",active:false,version:1}],
+    registrations:[{id:"r-1",name:"Nový",email:"novy@example.invalid"}],
+    availability:[{id:"a-1",...slot},{id:"a-2",...slot,worker:member}],
+    shifts:[
+      {id:"s-1",...slot,status:"confirmed",actual:{start:480,end:770}},
+      {id:"s-2",...slot,status:"confirmed",worker:member,duty:"labels",confirmedAt:5,reported:{start:480,end:780},
+        actual:{start:480,end:760},actualReason:"Oprava",approved:true,approvedAt:9,
+        changes:[{kind:"rescheduled",at:7,before:{day:"2027-03-01",start:1,end:2},after:slot}]},
+      {id:"s-3",...slot,status:"open",note:""},{id:"s-4",...slot,status:"open"},
+      {id:"s-5",day:"2027-03-03",start:480,end:780,status:"confirmed",worker:member,pending:"q-1"}],
+    requests:[{id:"q-1",shift:"s-5",worker:member,day:"2027-03-03",start:480,end:780,reason:"Nemoc",requested:3,urgent:true,status:"pending"}],
+    offerRequests:[{id:"o-1",shift:"s-4",worker:member,...slot,status:"pending",requestedAt:4}],
+    outcomes:[{id:"e-1",shift:"gone",worker:member,...slot,at:6,reason:"Málo práce",kind:"managerCanceled"}],
+    capacity:{week:[[1,2],[3,4],[5,6],[7,8],[9,10],[0,0],[1,0]],days:{[day]:[1,1]},closedDays:{[day]:true,"2027-03-04":true}},
+    closed:{"2027-02":{at:8,version:2,week:[[1,1],[1,1],[1,1],[1,1],[1,1],[0,0],[0,0]],report:{rows:[],issues:[],preview:false}}},
+    monthLog:[{month:"2027-02",at:7,action:"reopenMonth",reason:"Oprava"},{month:"2027-02",at:8,action:"closeMonth"}],
+    invite:"token"
+  };
+  old.prepare("INSERT INTO schedules VALUES(?,?,?)").run("private-roster-2027",41,JSON.stringify(payload));
+  migrate(old);
+  const moved={...env,DB:old};
+  globalThis.fetch=async(_,options)=>{code=JSON.parse(options.body).text.match(/[0-9]{6}/)[0];return {ok:true}};
+  const ask=(path,body,cookie="")=>worker.fetch(new Request(origin+path,{method:body?"POST":"GET",
+    headers:{cookie,origin,"Content-Type":"application/json"},body:JSON.stringify(body)}),moved);
+  const {challenge}=await (await ask("/api/trial/code",{email:env.TEST_LOGIN_EMAIL})).json();
+  const cookie=(await ask("/api/trial/verify",{challenge,code})).headers.get("set-cookie").split(";")[0];
+  const {reports,replacements,role,canManage,firstDay,lastDay,revision,...plan}=await (await ask("/api/schedule",undefined,cookie)).json();
+  const [preview,approved,noted,open,waiting]=payload.shifts;
+  assert.deepEqual([revision,firstDay,lastDay],[41,"2027-01-01","2027-12-31"]);
+  assert.deepEqual(plan,{...payload,
+    members:[payload.members[0],{...payload.members[1],group:"",hourlyRate:null,rateHistory:[]}],
+    availability:[{...payload.availability[0],worker:"preview"},payload.availability[1]],
+    shifts:[{...preview,worker:"preview",duty:"packing",reported:preview.actual,changes:[]},approved,
+      {...noted,absent:"preview",duty:"packing",changes:[]},{...open,duty:"packing",changes:[]},{...waiting,duty:"packing",changes:[]}],
+    offerRequests:[{...payload.offerRequests[0],duty:"packing"}], outcomes:[{...payload.outcomes[0],duty:"packing"}]
+  });
+  // An untouched record keeps its revision, so moved data do not cause false clashes.
+  assert.equal((await ask("/api/schedule",{action:"setDuty",id:"s-4",duty:"returns",revision:41},cookie)).status,200);
+  assert.equal((await ask("/api/schedule",{action:"setDuty",id:"s-1",duty:"returns",revision:41},cookie)).status,200);
+  console.log("Move of prototype data from JSON to tables OK");
+}
+
+{
+  // The next year needs no change of the code.
+  fixtureNow=Date.parse("2027-12-20T12:00:00Z");
+  globalThis.fetch=async(_,options)=>{code=JSON.parse(options.body).text.match(/[0-9]{6}/)?.[0];return {ok:true}};
+  const manager=await login();
+  db.exec("DELETE FROM login_codes");
+  const {challenge}=await (await staff(2,{email:profile(2).email},"","/api/trial/code")).json();
+  const worker2=(await staff(2,{challenge,code},"","/api/trial/verify")).headers.get("set-cookie").split(";")[0];
+  const day="2028-01-10", slot={day,start:"08:00",end:"13:00"};
+  const offered=await act(2,worker2,{action:"availability",...slot});
+  assert.equal(offered.lastDay,"2028-12-31");
+  await act(2,worker2,{action:"availability",...slot,day:"2028-02-10"},400);
+  const id=offered.availability.find(item=>item.day===day).id;
+  const planned=await write(manager,"shift",{...slot,id});
+  const shift=planned.shifts.find(item=>item.day===day);
+  for(const outside of ["2026-12-31","2029-01-01"]) await write(manager,"shift",{...slot,day:outside},400);
+  await write(manager,"shift",{...slot,day:"2028-02-29"});
+  await write(manager,"actual",{...slot,id:shift.id});
+  await write(manager,"approveHours",{id:shift.id});
+  const closed=await write(manager,"closeMonth",{month:"2028-01"});
+  assert.equal(closed.reports["2028-01"].rows.find(row=>row.approved).approved,300);
+  assert.ok(closed.reports["2027-07"].rows.length);
+  const file=await call({revision:closed.revision,action:"exportHours",month:"2028-01"},manager);
+  assert.match(file.headers.get("content-disposition"),/YourGames_Leden_2028/);
+  assert.match(Buffer.from(await file.arrayBuffer()).toString(),/Leden 2028/);
+  const show=async(search,state)=>{
+    const view={classList:{toggle(){}},addEventListener(){}};
+    const context=vm.createContext({document:{querySelector:()=>view,addEventListener(){}},history:{replaceState(){}},location:{search},
+      URLSearchParams,AbortSignal,Date,window:{addEventListener(){}},setInterval(){},fetch:async()=>({ok:true,json:async()=>state})});
+    vm.runInContext(assets["app.js"],context);
+    await new Promise(resolve=>setImmediate(resolve));
+    return view.innerHTML;
+  };
+  const january=await show("?pohled=vedouci&den="+day,closed);
+  assert.match(january,/<h1>Leden 2028<\/h1>/);
+  assert.match(january,/data-month="2027-12" aria-pressed="false">2027</);
+  assert.match(january,/data-month="2028-01" aria-pressed="true">2028</);
+  // Yearly hours start again in January.
+  assert.match(january,/5 h \/ 300 h/);
+  assert.match(await show("?pohled=vedouci",closed),/<h1>Prosinec 2027<\/h1>/);
+  assert.match(await show("?pohled=vedouci&den=2031-05-05",closed),/<h1>Prosinec 2028<\/h1>/);
+  console.log("Planning, closing and export continue in the next year OK");
 }

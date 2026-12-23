@@ -131,8 +131,8 @@ function workerSlotBadge([kind,short,label],compact=false) {
 }
 function workerCalendar(shifts,slots) {
   const m=Number(month.slice(-2));
-  const offset=(new Date(year,m-1,1).getDay()+6)%7;
-  const cells=Array.from({length:new Date(year,m,0).getDate()},(_,i)=>{
+  const offset=(new Date(shownYear(),m-1,1).getDay()+6)%7;
+  const cells=Array.from({length:new Date(shownYear(),m,0).getDate()},(_,i)=>{
     const day=month+"-"+pad(i+1);
     const pendingOffer=state.offerRequests?.some(r=>r.day===day && r.status==="pending");
     const states=new Set(shifts.filter(s=>s.day===day && s.status==="confirmed")

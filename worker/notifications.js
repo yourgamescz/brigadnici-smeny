@@ -84,6 +84,13 @@ function workerRecipient(env,plan,worker) {
 function shiftDescription(shift) {
   return shift.day + " · " + clockTime(shift.start) + "–" + clockTime(shift.end);
 }
+function rescheduleMail(env,plan,shift,revision) {
+  const {before,after}=shift.changes.at(-1);
+  const link=applicationLink(env,{pohled:"brigadnik",den:shift.day});
+  if(!link)return "failed";
+  return sendNotice(env,workerRecipient(env,plan,shift.worker),"reschedule/"+shift.id+"/"+revision,"YourGames · Změna směny",
+    "Původní směna: "+shiftDescription(before)+"\nNová směna: "+shiftDescription(after)+"\n\n"+link);
+}
 function cancellationMail(env,plan,record) {
   const recipient=workerRecipient(env,plan,record.worker);
   const link=applicationLink(env,{pohled:"brigadnik",den:record.day});

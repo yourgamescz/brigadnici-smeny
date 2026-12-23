@@ -1,6 +1,6 @@
 # Technický audit
 
-Stav k 23. 12. 2026: commit `3f53638` a rozpracovaná větev `registrace-odkazem`.
+Nálezy popisují prototyp k 23. 12. 2026, commit `3f53638`. Co z nich už je hotové, je v části [Postup](#postup).
 
 ## Závěr
 
@@ -71,15 +71,19 @@ Změřeno na simulovaném roce podle výchozí kapacity aplikace:
 - Současná verze je funkční prototyp. **Principy a průběh zůstávají, technické řešení se může měnit.**
 - Aplikace poběží na vlastním dropletu na DigitalOceanu, na subdoméně. Cloudflare ani hosting od ChatGPT se nepoužijí.
 - Vedoucí je jeden. Evidence, kdo co schválil, proto není potřeba.
+- Technický základ zůstává: Node 24 a SQLite. Pravidla a testy se nepřepisují do jiného jazyka.
 - Rok 2027 napevno se odstraní.
 - Styly se vyčistí až nakonec, společně s UX.
 
 ## Postup
 
-1. **Pojistky.** `package.json` s příkazy, testy na GitHubu při každém pushi, čitelné logování chyb.
-2. **Úložiště a rok.** Nejdřív oddělit načtení a uložení rozpisu do jednoho souboru, bez změny chování. Potom místo JSONu tabulky: brigádníci, směny, dostupnost, žádosti o směny, žádosti o zrušení, ukončené směny, kapacita, uzávěrky, registrace. Kolize hlídat u konkrétního záznamu. Rok přestane být součástí kódu. Pravidla a testy zůstanou.
-3. **Server pro droplet.** Samostatný server místo Cloudflare Workers, HTTPS přes reverzní proxy, automatický start, denní záloha databáze mimo droplet. Omezení počtu pokusů o přihlášení teď čte adresu z hlavičky `CF-Connecting-IP`, na dropletu ji musí nastavovat proxy.
-4. **Přenos a kód.** Posílat jen zobrazený měsíc, moduly místo spojování souborů, společná pravidla jen jednou.
+1. **Pojistky – hotovo.** `package.json` s příkazy, testy na GitHubu u pull requestů, čitelné logování chyb.
+2. **Úložiště a rok – hotovo.** Místo JSONu tabulky, viz `drizzle/0003_tables.sql`. Dosavadní data převede migrace. Kolize se hlásí jen u stejného záznamu, takže z 20 žádostí poslaných naráz projde všech 20. Cizí změna už neblokuje rozepsanou práci. Plánovat jde vždy do konce příštího roku. Rozdíl v chování pravidel se na náhodných akcích proti prototypu nenašel.
+3. **Server pro droplet.** Samostatný server, HTTPS přes reverzní proxy, automatický start, denní záloha databáze mimo droplet. K tomu:
+   - Omezení počtu pokusů o přihlášení čte adresu z hlavičky `CF-Connecting-IP`, na dropletu ji musí nastavovat proxy.
+   - Bez `APP_BASE_URL` vedou odkazy v e-mailech na starý hosting. Nastavení má být povinné.
+   - Pokud jsou ve staré databázi ostrá data, přenést je a pustit na ně migrace.
+4. **Přenos a kód.** Rozpis se pořád posílá celý při každém dotazu (při 1 773 směnách asi 470 kB, server 10 ms). Posílat jen změny nebo zobrazený měsíc, moduly místo spojování souborů, společná pravidla jen jednou.
 5. **Styly a UX.**
 
 ## Zdroje

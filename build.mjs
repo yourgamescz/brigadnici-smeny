@@ -14,7 +14,7 @@ const brand = await sourceFile("web/brand.html");
 for (const page of ["index.html", "login.html", "register.html", "invite-invalid.html"]) assets[page] = assets[page].replace("<!--brand-->", brand);
 assets.logo = await readFile(new URL("web/yourgames.webp", import.meta.url), "base64");
 
-const source = await concatenate(["months", "excel", "planning", "notifications", "schedule", "index"].map(name => "worker/" + name + ".js"));
+const source = await concatenate(["storage", "months", "excel", "planning", "notifications", "schedule", "rehearsal", "index"].map(name => "worker/" + name + ".js"));
 await mkdir(new URL("dist/server/", import.meta.url), { recursive: true });
 await writeFile(new URL("dist/server/index.js", import.meta.url), "const assets = " + JSON.stringify(assets) + ";\n" + source);
 try {

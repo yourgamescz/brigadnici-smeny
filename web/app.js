@@ -1,5 +1,6 @@
 function draw() {
   dirty = false;
+  keepDayInPlan();
   history.replaceState(null,"","?pohled="+(workerPreview?"brigadnik":"vedouci")+"&den="+selectedDay);
   const link = document.querySelector("#switch-view");
   link.hidden=state.canManage===false;
@@ -9,7 +10,7 @@ function draw() {
   const shifts = state.shifts.filter(inMonth).sort(compare);
   const slots = locked()?[]:(workerPreview?state.availability:pendingAvailability()).filter(inMonth).sort(compare);
   const planned = shifts.filter(s=>s.status==="confirmed");
-  const heading = `<div class="heading"><div><p>${workerPreview?"Brigádník · Moje směny":"Vedoucí · Měsíční rozpis"}</p><h1>${monthLabels[Number(month.slice(-2))-1]} 2027</h1></div>${state.canManage===false?"":'<span class="tag">Soukromý test</span>'}</div>${workerPreview?nextShiftPanel()+monthNavigation()+workerMonthHours(planned):monthNavigation()}`;
+  const heading = `<div class="heading"><div><p>${workerPreview?"Brigádník · Moje směny":"Vedoucí · Měsíční rozpis"}</p><h1>${monthTitle()}</h1></div>${state.canManage===false?"":'<span class="tag">Soukromý test</span>'}</div>${workerPreview?nextShiftPanel()+monthNavigation()+workerMonthHours(planned):monthNavigation()}`;
   view.innerHTML = workerPreview
     ? workerPage(heading,shifts,slots,planned)
     : managerPage(heading,shifts,slots,planned);
@@ -49,11 +50,14 @@ function drawTrial(result) {
   if(result.notification==="failed") message("Změna se uložila, ale odeslání e-mailu se nepodařilo ověřit.",true);
   else if(result.notification==="sent") message("Zkušební e-mail byl odeslán.");
 }
-function showRemoteChange() {
+// Unsaved work survives a change made by someone else. Saving stops only when both touched the same record.
+const typing = () => Boolean(document.activeElement?.matches?.("#view input, #view select, #view textarea"));
+function showRemoteChange(conflict) {
   remoteChange = true;
-  syncLabel.textContent = "Nové změny";
+  syncLabel.textContent = conflict ? "Neuloženo" : "Nové změny";
   document.querySelector("#refresh-schedule").hidden = false;
-  message("Rozpis se změnil na jiném zařízení. Načti změny a zkontroluj žádost nebo směnu před dalším uložením.",true);
+  if (conflict) message("Tenhle záznam mezitím změnil někdo jiný. Načti změny, zkontroluj ho a zkus to znovu.",true);
+  else message("Rozpis se mezitím změnil. Rozepsané můžeš v klidu dokončit a uložit.");
 }
 
 function clearRemoteChange() {
@@ -74,7 +78,7 @@ async function sync(data,{applyRemote=false}={}) {
   try {
     const options = {signal:AbortSignal.timeout(data ? 30000 : 12000)};
     if (data) Object.assign(options,{
-      method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...data,revision:state.revision})
+      method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({revision:state.revision,...data})
     });
     const path = workerPreview ? "/api/mine" : "/api/schedule";
     const res = await fetch(path+(query.get("test")==="1"?"?test=1":""),options);
@@ -107,7 +111,7 @@ async function sync(data,{applyRemote=false}={}) {
     const result = await res.json();
     received = true;
     if (!res.ok) {
-      if(res.status===409) return showRemoteChange();
+      if(res.status===409) return showRemoteChange(true);
       syncLabel.textContent="Neuloženo";
       message(result.error||"Uložení se nezdařilo.",true);
       return;
@@ -152,7 +156,7 @@ async function sync(data,{applyRemote=false}={}) {
       message(result.notification==="sent"?"E-mail byl předán k odeslání.":"E-mail se nepodařilo odeslat.",result.notification!=="sent");
       return;
     }
-    if (!data && !applyRemote && (dirty || reviewing || remoteChange) && state?.revision!==result.revision) {
+    if (!data && !applyRemote && (dirty || reviewing || typing()) && state?.revision!==result.revision) {
       if (!remoteChange) showRemoteChange();
       return;
     }
@@ -419,14 +423,13 @@ view.addEventListener("click",event=>{
 });
 async function save(data) {
   if(saving) return;
-  if(remoteChange) return showRemoteChange();
   saving=true;
   view.inert=true;
   try {
-    const revision=state.revision;
+    // The revision the person was looking at. A refresh finishing meanwhile must not hide a conflict.
+    const {revision}=state;
     while(busy) await new Promise(resolve=>setTimeout(resolve,80));
-    if(state.revision!==revision) return message("Rozpis se změnil. Zkontroluj údaje a zkus to znovu.",true);
-    await sync(data);
+    await sync({revision,...data});
   } finally {saving=false;view.inert=false;}
 }
 view.addEventListener("submit",event=>{

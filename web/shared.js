@@ -4,7 +4,6 @@ const view = document.querySelector("#view");
 const feedback = document.querySelector("#feedback");
 const workerPreview = new URLSearchParams(location.search).get("pohled") === "brigadnik";
 const pad = (value) => String(value).padStart(2, "0");
-const year = 2027;
 const monthLabels = ["Leden", "Únor", "Březen", "Duben", "Květen", "Červen", "Červenec", "Srpen", "Září", "Říjen", "Listopad", "Prosinec"];
 const pragueDateTime = new Intl.DateTimeFormat("sv-SE",{
   timeZone:"Europe/Prague",year:"numeric",month:"2-digit",day:"2-digit",
@@ -14,12 +13,19 @@ function pragueTime() {
   const [day,time] = pragueDateTime.format(new Date()).split(" ");
   return {day,time};
 }
-const today=pragueTime().day;
-let selectedDay=today.startsWith(year+"-")?today:`${year}-01-01`;
-let month=selectedDay.slice(0,7);
 const query = new URLSearchParams(location.search);
-if (/^2027-(0[1-9]|1[0-2])-\d{2}$/.test(query.get("den")) && Number.isFinite(Date.parse(query.get("den"))) && new Date(query.get("den")).toISOString().startsWith(query.get("den"))) {
-  selectedDay = query.get("den");
+const isDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) &&
+  new Date(value).toISOString().startsWith(value);
+let selectedDay = isDay(query.get("den")) ? query.get("den") : pragueTime().day;
+let month = selectedDay.slice(0,7);
+const shownYear = () => month.slice(0,4);
+const monthTitle = () => monthLabels[Number(month.slice(-2))-1]+" "+shownYear();
+// The server says which days can be planned.
+function keepDayInPlan() {
+  const {firstDay,lastDay} = state;
+  if (selectedDay < firstDay) selectedDay = firstDay;
+  else if (selectedDay > lastDay) selectedDay = lastDay;
+  else return;
   month = selectedDay.slice(0,7);
 }
 let busy = false, dirty = false, saving = false, remoteChange = false;
@@ -44,11 +50,18 @@ let reportOpen=false;
 const locked=(value=month)=>Boolean(state?.closed?.[value.slice(0,7)]);
 function monthNavigation() {
   const buttons = monthLabels.map((label, index) => {
-    const value = `${year}-${pad(index + 1)}`;
+    const value = `${shownYear()}-${pad(index + 1)}`;
     const active = value === month;
     return `<button type="button" data-month="${value}" aria-label="${escapeText(monthLabel(value))}" aria-pressed="${active}"${active ? ' aria-current="date"' : ""}>${locked(value)?"🔒 ":""}${label}</button>`;
   }).join("");
-  return `<nav class="month-nav" aria-label="Měsíce roku ${year}">${buttons}</nav>`;
+  const first = parseInt(state.firstDay), count = parseInt(state.lastDay) - first + 1;
+  const years = count > 1 ? Array.from({length:count}, (_, index) => {
+    const value = String(first + index);
+    // Going forward opens January, going back opens December.
+    return `<button type="button" data-month="${value}-${value < shownYear() ? "12" : "01"}" aria-pressed="${value === shownYear()}">${value}</button>`;
+  }).join("") : "";
+  return `${years ? `<nav class="month-nav year-nav" aria-label="Rok">${years}</nav>` : ""}
+    <nav class="month-nav" aria-label="Měsíce roku ${shownYear()}">${buttons}</nav>`;
 }
 
 function message(text, error = false) {

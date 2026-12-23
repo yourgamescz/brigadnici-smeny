@@ -2,43 +2,15 @@
 //   node dev.mjs             http://localhost:8787, vedoucí se přihlašuje jako vedouci@example.test
 //   PORT=8788 node dev.mjs   druhé okno nad stejnou databází s vlastním přihlášením, třeba pro brigádníka
 import { createServer } from "node:http";
-import { readFileSync, readdirSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import "./build.mjs";
+import { openDatabase } from "./db.mjs";
 
 const { default: worker } = await import("./dist/server/index.js");
 const port = Number(process.env.PORT || 8787);
 const manager = "vedouci@example.test";
 const local = (name) => new URL(name, import.meta.url);
 
-const db = new DatabaseSync(local("dev.sqlite"));
-db.exec("PRAGMA busy_timeout=5000");
-// user_version říká, kolik migrací už databáze má.
-const migrations = readdirSync(local("drizzle/")).filter((name) => name.endsWith(".sql")).sort();
-for (let i = db.prepare("PRAGMA user_version").get().user_version; i < migrations.length; i++) {
-  db.exec("BEGIN IMMEDIATE;" + readFileSync(local("drizzle/" + migrations[i]), "utf8") + `;PRAGMA user_version=${i + 1};COMMIT;`);
-}
-
-// Část rozhraní Cloudflare D1, kterou worker používá.
-const DB = {
-  prepare: (sql) => ({
-    bind(...values) {
-      const query = db.prepare(sql);
-      return { first: () => query.get(...values) ?? null, run: () => query.run(...values) };
-    },
-  }),
-  batch(statements) {
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      const results = statements.map((statement) => statement.run());
-      db.exec("COMMIT");
-      return results;
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
-  },
-};
+const DB = openDatabase(local("dev.sqlite"));
 
 const env = {
   DB,

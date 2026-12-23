@@ -23,19 +23,16 @@ function randomCode() {
   return String(value[0] % 1_000_000).padStart(6, "0");
 }
 
-const rosterKey = "private-roster-2027";
 const normalizeEmail = (value) => typeof value === "string" ? value.trim().toLowerCase() : "";
 const validEmail = (email) => email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 const isManager = (env, email) => Boolean(email) &&
   [env.TEST_LOGIN_EMAIL, env.ROSTER_SECONDARY_EMAIL].some((value) => normalizeEmail(value) === email);
 
-async function loadRoster(env) {
-  const row = await env.DB.prepare("SELECT payload FROM schedules WHERE account=?").bind(rosterKey).first();
-  return row ? JSON.parse(row.payload) : {};
-}
-
 const registrationEnabled = (env) => env.STAFF_LOGIN_ENABLED === "yes" && env.SELF_REGISTRATION === "yes";
-const validInvite = (env, roster, token) => registrationEnabled(env) && Boolean(roster.invite) && token === roster.invite;
+function validInvite(env, token) {
+  const invite = getSetting(env.DB, "invite");
+  return registrationEnabled(env) && Boolean(invite) && token === invite;
+}
 
 function inviteToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
@@ -48,19 +45,18 @@ async function requestCode(env, request, data, trial) {
   if (isManager(env, email)) return issue(env, request, email, true);
   if (trial) return refuse(env, request, { error: "Zkoušku si může projít jen vedoucí." }, 403);
   const invited = data.invite !== undefined;
-  const roster = await loadRoster(env);
-  if (invited && !validInvite(env, roster, data.invite)) {
+  if (invited && !validInvite(env, data.invite)) {
     return reply({ error: "Registrační odkaz už neplatí. Požádej vedoucího o nový." }, 403);
   }
   if (env.STAFF_LOGIN_ENABLED !== "yes") {
     return refuse(env, request, { error: "Přihlášení brigádníků zatím není zapnuté. Ozvi se vedoucímu." }, 403);
   }
-  const member = roster.members?.find((person) => person.email === email);
+  const member = findMember(env.DB, email);
   if (member && !member.active) {
     return refuse(env, request, { error: "Tvůj účet je teď v archivu. Ozvi se vedoucímu, může ho obnovit." }, 403);
   }
   // Someone who already has an account or a waiting request signs in, no matter which page they came from.
-  if (member || roster.registrations?.some((registration) => registration.email === email)) {
+  if (member || findRegistration(env.DB, email)) {
     return issue(env, request, email, true);
   }
   if (!invited) {
@@ -75,7 +71,7 @@ async function requestCode(env, request, data, trial) {
 async function takeSlot(env, request, { challenge, email, codeKey, used }) {
   const now = nowSeconds();
   const clientKey = await digest(env.RESEND_API_KEY, "client:" + (request.headers.get("CF-Connecting-IP") || challenge));
-  await env.DB.prepare("DELETE FROM login_codes WHERE issued<=?").bind(now - 86400).run();
+  env.DB.prepare("DELETE FROM login_codes WHERE issued<=?").run(now - 86400);
   return env.DB.prepare(
     `INSERT INTO login_codes(challenge,email,client_key,code_key,issued,used)
      SELECT ?,?,?,?,?,? WHERE
@@ -83,7 +79,7 @@ async function takeSlot(env, request, { challenge, email, codeKey, used }) {
        AND (SELECT COUNT(*) FROM login_codes WHERE email=?)<10
        AND (SELECT COUNT(*) FROM login_codes WHERE client_key=? AND issued>?)<60
      RETURNING challenge`,
-  ).bind(challenge, email, clientKey, codeKey, now, used, email, now - 60, email, clientKey, now - 3600).first();
+  ).get(challenge, email, clientKey, codeKey, now, used, email, now - 60, email, clientKey, now - 3600);
 }
 
 // A refusal says whether an address has an account, so it counts toward the client limit.
@@ -122,7 +118,7 @@ async function issue(env, request, email, registered) {
   }
   if (!sent?.ok) {
     if (sent) logError("přihlašovací kód se neodeslal", "Resend odpověděl " + sent.status);
-    await env.DB.prepare("UPDATE login_codes SET used=1 WHERE challenge=?").bind(challenge).run();
+    env.DB.prepare("UPDATE login_codes SET used=1 WHERE challenge=?").run(challenge);
     return reply({ error: "Kód se nepodařilo předat k odeslání. Zkus to za minutu." }, 502);
   }
   return reply({ challenge, registered });
@@ -137,20 +133,18 @@ async function verify(env, challenge, code) {
   }
   const now = nowSeconds();
   const codeKey = await digest(env.RESEND_API_KEY, "code:" + challenge + ":" + code);
-  const claim = await env.DB.prepare(
+  const claim = env.DB.prepare(
     `UPDATE login_codes SET attempts=attempts+1,used=CASE WHEN code_key=? THEN 1 ELSE 0 END
      WHERE challenge=? AND issued>=? AND used=0 AND attempts<5 RETURNING used,email`,
-  ).bind(codeKey, challenge, now - 600).first();
+  ).get(codeKey, challenge, now - 600);
   if (!claim?.used) return reply({ error: "Kód není správný nebo už vypršel." }, 400);
   const { email } = claim;
-  const member = (await loadRoster(env)).members?.find((person) => person.email === email);
+  const member = findMember(env.DB, email);
   const subject = isManager(env, email) ? "manager" : member ? memberSubject(member) : "applicant";
   const token = crypto.randomUUID() + crypto.randomUUID();
   const sessionKey = await digest(env.RESEND_API_KEY, "session:" + token);
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM sessions WHERE expires<=?").bind(now),
-    env.DB.prepare("INSERT INTO sessions VALUES(?,?,?,?)").bind(sessionKey, email, subject, now + 604800)
-  ]);
+  env.DB.prepare("DELETE FROM sessions WHERE expires<=?").run(now);
+  env.DB.prepare("INSERT INTO sessions VALUES(?,?,?,?)").run(sessionKey, email, subject, now + 604800);
   return reply({ ok: true }, 200, {
     "Set-Cookie": `__Host-roster-trial=${token}; Path=/; Max-Age=604800; Secure; HttpOnly; SameSite=Strict`,
   });
@@ -160,20 +154,20 @@ async function currentSession(env, request) {
   const token = request.headers.get("Cookie")?.match(/(?:^|;\s*)__Host-roster-trial=([a-f0-9-]{72})(?:;|$)/)?.[1];
   if (!token) return null;
   const key = await digest(env.RESEND_API_KEY, "session:" + token);
-  return env.DB.prepare("SELECT email,subject FROM sessions WHERE session_key=? AND expires>?").bind(key, nowSeconds()).first();
+  return env.DB.prepare("SELECT email,subject FROM sessions WHERE session_key=? AND expires>?").get(key, nowSeconds());
 }
 
 // Returns the actor for the roster API, or the response that ends the request.
-async function authorize(env, session, { mine, trial }) {
+function authorize(env, session, { mine, trial }) {
   const expired = () => ({ denied: reply({ error: "Přihlas se znovu." }, 401) });
   if (!session) return expired();
   const { email, subject } = session;
   if (isManager(env, email)) {
-    if (trial) return { actor: mine ? { trial: true, applicant: email } : { trial: true, manager: true } };
+    if (trial) return { actor: { manager: !mine } };
     return { actor: { manager: !mine, preview: mine, id: "preview" } };
   }
   if (trial || !mine || env.STAFF_LOGIN_ENABLED !== "yes") return { denied: forbidden() };
-  const member = (await loadRoster(env)).members?.find((person) => person.email === email);
+  const member = findMember(env.DB, email);
   if (member) {
     if (!member.active) return { denied: forbidden() };
     // An approved applicant keeps the session. Version 1 means nothing has been revoked since approval.
@@ -240,20 +234,20 @@ async function handleRequest(request, env) {
   }
   if (!env.RESEND_API_KEY || !env.DB || !normalizeEmail(env.TEST_LOGIN_EMAIL)) return failure();
   if (registration) {
-    return validInvite(env, await loadRoster(env), registration[1])
+    return validInvite(env, registration[1])
       ? page("register.html") : page("invite-invalid.html", "text/html", 404);
   }
   const trial=url.searchParams.get("test")==="1";
-  const planKey=trial?"registration-rehearsal-v1":rosterKey;
+  const open=trial?rehearsal:schedule;
   const mine=url.pathname==="/api/mine";
   const roster=mine || url.pathname==="/api/schedule";
   if (url.pathname === "/api/trial/session") return reply({ok:Boolean(await currentSession(env,request))});
   let actor;
   if (roster) {
-    const access = await authorize(env, await currentSession(env, request), {mine, trial});
+    const access = authorize(env, await currentSession(env, request), {mine, trial});
     if (access.denied) return access.denied;
     actor = access.actor;
-    if (request.method === "GET") return schedule(env,planKey,actor);
+    if (request.method === "GET") return open(env,actor);
   }
   const type = request.headers.get("Content-Type")?.split(";",1)[0].trim();
   if (request.method !== "POST" || request.headers.get("Origin") !== url.origin ||
@@ -262,7 +256,7 @@ async function handleRequest(request, env) {
   }
   const {data,status,error} = await readJson(request,roster ? 65536 : 2048);
   if (error) return reply({error},status);
-  if (roster) return schedule(env,planKey,actor,data);
+  if (roster) return open(env,actor,data);
   if (url.pathname === "/api/trial/code") return requestCode(env, request, data, trial);
   return verify(env, data.challenge, data.code);
 }

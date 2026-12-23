@@ -1,4 +1,3 @@
-const monthPattern=/^2027-(0[1-9]|1[0-2])$/;
 const forMonth=(month,item)=>item.day.slice(0,7)===month;
 function monthlyReport(plan,month) {
   const shifts=plan.shifts.filter(s=>forMonth(month,s)&&s.status==="confirmed");
@@ -22,7 +21,7 @@ function monthlyReport(plan,month) {
 }
 function monthAction(plan,data) {
   const {month,action}=data;
-  if(typeof month!=="string"||!monthPattern.test(month)) return "Neplatný měsíc.";
+  if(!plannableMonth(plan,month)) return "Neplatný měsíc.";
   const closed=plan.closed[month];
   const at=nowSeconds();
   if(action==="closeMonth") {
