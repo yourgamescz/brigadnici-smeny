@@ -10,10 +10,10 @@ export const assets = Object.fromEntries(await Promise.all(
   ["index.html", "style.css", "login.html", "register.html", "invite-invalid.html", "account.js", "login.js"].map(async (name) => [name, await sourceFile("web/" + name)]),
 ));
 assets["app.js"] = await concatenate(["shared", "manager", "worker", "app"].map(name => "web/" + name + ".js"));
-const header = (await sourceFile("web/header.html")).replace("<!--brand-->", await sourceFile("web/brand.html"));
+const header = await sourceFile("web/header.html");
 for (const page of ["index.html", "login.html", "register.html", "invite-invalid.html"]) assets[page] = assets[page].replace("<!--header-->", header.trim());
 const binary = (name) => readFile(new URL("web/" + name, import.meta.url), "base64");
-assets.logo = await binary("yourgames.webp");
+assets.logo = await binary("gorila.webp");
 assets.fonts = Object.fromEntries(await Promise.all(
   (await readdir(new URL("web/fonts/", import.meta.url))).filter(name => name.endsWith(".woff2")).map(async name => [name, await binary("fonts/" + name)]),
 ));

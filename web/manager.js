@@ -479,7 +479,7 @@ function approvalPanel() {
       const summary=approvalSummary(items);
       return `<details class="approval-person" data-worker="${escapeText(worker)}" ${openApprovalPeople.has(worker)?"open":""}>
         <summary>${nameChip({...approvalPerson(worker),name:approvalName(worker)})}
-          <span>${items.length} termínů · ${total(items.map(r=>r.a))}</span></summary>
+          <span>${plural(items.length,"termín","termíny","termínů")} · ${total(items.map(r=>r.a))}</span></summary>
         <form data-action="approve" data-worker="${escapeText(worker)}" novalidate>
           <fieldset class="inline approval-bulk"><legend>Stejný čas a činnost pro vybrané dny</legend>
             <label>Od<input type="time" data-bulk="start"></label>
@@ -508,7 +508,7 @@ function managerPage() {
   const shifts=state.shifts.filter(inMonth).sort(compare);
   const slots=pendingAvailability().filter(inMonth).sort(compare);
   const planned=shifts.filter(s=>s.status==="confirmed");
-  const heading=`<div class="heading"><div><p>Rozpis směn</p><h1>${monthTitle()}</h1></div></div>${monthNavigation()}`;
+  const heading=`<div class="heading"><h1>${monthTitle()}</h1></div>${monthNavigation()}`;
   const logged=planned.filter(s=>s.actual);
   const approved=logged.filter(s=>s.approved);
   const totals=`<div class="hours">

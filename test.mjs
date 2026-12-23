@@ -170,7 +170,15 @@ for (const mode of ["vedouci","brigadnik"]) {
     const tap=dataset=>handlers.click({target:{closest:()=>({hasAttribute:()=>false,dataset})}});
     assert.match(view.innerHTML,/data-pick="2027-01-21"[^>]*disabled/);
     assert.doesNotMatch(view.innerHTML,/Test A|Vybrat čas/);
+    // The calendar shows free places, open duties and own times without opening the day.
+    const cell=day=>view.innerHTML.match(new RegExp(`data-pick="${day}"[^>]*>.*?</button>`,"s"))[0];
+    run('state.crew["2027-01-18"].openings={labels:2,returns:0};draw()');
+    assert.match(cell("2027-01-18"),/4 volná místa na balení, volné štítky 2".*"slot free">4<.*"slot labels">Š 2</s);
+    assert.match(cell("2027-01-19"),/na balení je plno".*>plno</s);
+    assert.match(cell("2027-01-15"),/moje směna, 08:00–13:00".*>8–13</s);
+    assert.doesNotMatch(cell("2027-01-20"),/slot/);
     tap({pick:"2027-01-15"});
+    assert.match(view.innerHTML,/Balení <strong>2\/4<\/strong>.*Na směně <span class="count">2</s);
     assert.match(view.innerHTML,/Test A/);
     assert.equal(run("draft.size"),0);
     tap({pick:"2027-01-18"});
@@ -287,12 +295,12 @@ console.log("29 days across two months, one digest, invalid batches fully reject
 }
 for (const path of ["/","/prihlaseni"]) {
   const page=await (await call(undefined,phone,path)).text();
-  assert.match(page,/aria-label="YourGames.cz"/);
-  assert.match(page,/href="\/yourgames.webp"/);
+  assert.match(page,/<strong>Rozpis směn<\/strong>/);
+  assert.match(page,/src="\/gorila.webp"/);
 }
-const logo=await call(undefined,phone,"/yourgames.webp");
+const logo=await call(undefined,phone,"/gorila.webp");
 assert.equal(logo.headers.get("Content-Type"),"image/webp");
-assert.deepEqual(Buffer.from(await logo.arrayBuffer()),readFileSync("web/yourgames.webp"));
+assert.deepEqual(Buffer.from(await logo.arrayBuffer()),readFileSync("web/gorila.webp"));
 await write(desktop,"addMember",{email:second,name:"Druhý vedoucí",role:"manager"});
 globalThis.fetch=async (_,options)=>{
   const mail=JSON.parse(options.body);

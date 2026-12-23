@@ -243,7 +243,7 @@ async function handleRequest(request, env) {
   const url = new URL(request.url);
   if (request.method === "GET") {
     const font = url.pathname.match(/^\/fonts\/([a-z0-9-]+\.woff2)$/)?.[1];
-    if (url.pathname === "/yourgames.webp") return file(assets.logo, "image/webp");
+    if (url.pathname === "/gorila.webp") return file(assets.logo, "image/webp");
     if (Object.hasOwn(assets.fonts, font)) return file(assets.fonts[font], "font/woff2");
   }
   const asset = routes.get(url.pathname);

@@ -40,6 +40,7 @@ const dateLabel = (day) => new Date(day + "T12:00:00").toLocaleDateString("cs-CZ
   weekday: "long", day: "numeric", month: "long",
 });
 const range = (item) => `${clock(item.start)}–${clock(item.end)}`;
+const plural = (n,one,few,many) => n+" "+(n===1?one:n>=2&&n<=4?few:many);
 const total = (list) => hours(list.reduce((sum, item) => sum + item.end - item.start, 0));
 const monthLabel = (value) => new Date(value + "-01T12:00:00").toLocaleDateString("cs-CZ", {
   month: "long", year: "numeric",
