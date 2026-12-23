@@ -79,10 +79,7 @@ Změřeno na simulovaném roce podle výchozí kapacity aplikace:
 
 1. **Pojistky – hotovo.** `package.json` s příkazy, testy na GitHubu u pull requestů, čitelné logování chyb.
 2. **Úložiště a rok – hotovo.** Místo JSONu tabulky, viz `drizzle/0003_tables.sql`. Dosavadní data převede migrace. Kolize se hlásí jen u stejného záznamu, takže z 20 žádostí poslaných naráz projde všech 20. Cizí změna už neblokuje rozepsanou práci. Plánovat jde do konce roku, příští rok se otevře v prosinci. Rozdíl v chování pravidel se na náhodných akcích proti prototypu nenašel.
-3. **Server pro droplet.** Samostatný server, HTTPS přes reverzní proxy, automatický start, denní záloha databáze mimo droplet. K tomu:
-   - Omezení počtu pokusů o přihlášení čte adresu z hlavičky `CF-Connecting-IP`, na dropletu ji musí nastavovat proxy.
-   - Bez `APP_BASE_URL` vedou odkazy v e-mailech na starý hosting. Nastavení má být povinné.
-   - Pokud jsou ve staré databázi ostrá data, přenést je a pustit na ně migrace.
+3. **Server pro droplet – připravený, na dropletu zatím neběží.** Vlastní server, e-maily přes SMTP, denní zálohy, skript na nasazení a návod v [PROVOZ.md](PROVOZ.md). Zbývá instalace na dropletu a převod ostrých dat z prototypu, pokud v něm nějaká jsou.
 4. **Přenos a kód.** Rozpis se pořád posílá celý při každém dotazu (při 1 773 směnách asi 470 kB, server 10 ms). Posílat jen změny nebo zobrazený měsíc, moduly místo spojování souborů, společná pravidla jen jednou.
 5. **Styly a UX.**
 

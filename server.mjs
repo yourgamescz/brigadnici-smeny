@@ -1,0 +1,38 @@
+// Provozní server. Poslouchá jen na 127.0.0.1, HTTPS zajišťuje proxy před ním.
+// Aplikaci předem sestaví "npm run build".
+import { createServer } from "node:http";
+import { readConfig } from "./config.mjs";
+import { openDatabase } from "./db.mjs";
+import { respond } from "./http.mjs";
+import { createMailer } from "./mail.mjs";
+import worker from "./dist/server/index.js";
+
+let config;
+try {
+  config = readConfig(process.env);
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+const db = openDatabase(config.database);
+const env = { ...config.app, DB: db, sendMail: createMailer(config.mail) };
+
+let warned = false;
+const server = createServer((req, res) => {
+  if (!req.headers["x-real-ip"] && !warned) {
+    warned = true;
+    console.error("Rozpis · proxy neposílá hlavičku X-Real-IP, omezení pokusů o přihlášení podle adresy nefunguje");
+  }
+  return respond(req, res, { origin: config.origin, handle: (request) => worker.fetch(request, env) });
+});
+server.listen(config.port, "127.0.0.1", () => console.log(`Rozpis směn běží na 127.0.0.1:${config.port} pro ${config.origin}`));
+
+function stop() {
+  server.close(() => {
+    db.close();
+    process.exit(0);
+  });
+  server.closeIdleConnections();
+}
+process.on("SIGTERM", stop);
+process.on("SIGINT", stop);

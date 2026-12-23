@@ -58,7 +58,7 @@ function manage(plan,data,env) {
     return "Zadej jméno bez e-mailové adresy (nejvýše 80 znaků).";
   if(email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     return "Vyplň platný e-mail.";
-  if([env.TEST_LOGIN_EMAIL,env.ROSTER_SECONDARY_EMAIL].some(x=>x?.trim().toLowerCase()===email))
+  if([env.MANAGER_EMAIL,env.ROSTER_SECONDARY_EMAIL].some(x=>x?.trim().toLowerCase()===email))
     return "Tento e-mail patří vedoucímu.";
   if(plan.registrations.some(r=>r.email===email)) return "Tento e-mail už čeká na schválení v žádostech.";
   if(members.some(p=>p.email===email && (data.action==="addMember" || p!==person)))

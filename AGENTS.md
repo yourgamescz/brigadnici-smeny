@@ -37,6 +37,9 @@ npm run dev      # http://localhost:8787, vedoucí je vedouci@example.test
 | `worker/notifications.js`, `worker/excel.js` | e-maily, export |
 | `web/shared.js`, `web/manager.js`, `web/worker.js`, `web/app.js` | společné funkce, pohled vedoucího, pohled brigádníka, ovládání a ukládání |
 | `web/login.js` | přihlášení i registrace |
+| `server.mjs`, `config.mjs`, `http.mjs` | provozní server a jeho nastavení |
+| `mail.mjs` | odesílání e-mailů přes SMTP nebo Resend |
+| `backup.mjs`, `deploy/` | zálohy a soubory pro droplet, návod je v [docs/PROVOZ.md](docs/PROVOZ.md) |
 | `db.mjs`, `drizzle/` | otevření databáze a SQL migrace, spouštějí se podle názvu |
 
 ## Na co si dát pozor
@@ -52,6 +55,8 @@ npm run dev      # http://localhost:8787, vedoucí je vedouci@example.test
 - **Texty od lidí** vkládej do HTML vždy přes `escapeText()`.
 - **Časy** jsou minuty od půlnoci, dny text `RRRR-MM-DD`, čas se počítá v pásmu Europe/Prague.
 - **Rok nepatří do kódu.** Plánovat jde od `first_day` v tabulce `settings` do konce roku, od prosince do konce příštího. Na serveru to hlídá `plannable()`, prohlížeč dostává `firstDay` a `lastDay`.
+- **E-maily** posílej přes `env.sendMail()`. Při neúspěchu vyhodí chybu, uloženou změnu to nesmí zrušit.
+- **Nové nastavení** přidej do `config.mjs`, `deploy/brigadnici-smeny.env.example` a `dev.mjs`.
 - **Chyby na serveru** zapisuj přes `logError()`. Do logu nepatří e-maily, jména, kódy ani registrační odkaz.
 - **Hotovou migraci neupravuj**, přidej novou.
 - **Testovací brigádník** `preview` je pohled brigádníka u vedoucího. Zapisuje do stejného rozpisu, ale do Excelu se nepočítá.

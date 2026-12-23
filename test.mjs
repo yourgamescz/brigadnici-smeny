@@ -14,12 +14,17 @@ globalThis.Date = class extends RealDate {
 const db = new DatabaseSync(":memory:");
 db.exec("PRAGMA foreign_keys=ON");
 migrate(db);
-const env={DB:db,TEST_SKIP_AVAILABILITY_WINDOW:"yes",ROSTER_SECONDARY_EMAIL:"account@example.invalid",RESEND_API_KEY:"example",TEST_LOGIN_EMAIL:"trial@example.invalid"};
+// Every test replaces fetch to catch the messages.
+async function sendMail({to,replyTo,subject,text,key}) {
+  const response=await globalThis.fetch("mail",{headers:{"Idempotency-Key":key},body:JSON.stringify({to:[to],reply_to:replyTo,subject,text})});
+  if(!response.ok) throw new Error("Odesílatel odpověděl "+response.status);
+}
+const env={DB:db,TEST_SKIP_AVAILABILITY_WINDOW:"yes",ROSTER_SECONDARY_EMAIL:"account@example.invalid",SESSION_SECRET:"example",APP_BASE_URL:"https://rozpis.example.invalid",sendMail,MANAGER_EMAIL:"trial@example.invalid"};
 let code;
 const mails=[];
 globalThis.fetch=async (_,options)=>{
   const mail=JSON.parse(options.body);
-  if(!options.headers["Idempotency-Key"].startsWith("roster-trial/")){
+  if(!options.headers["Idempotency-Key"].startsWith("login/")){
     mails.push(mail);
     return {ok:true};
   }
@@ -33,14 +38,14 @@ function call(data,cookie="",path="/api/schedule",extra={}){
 }
 async function login(){
   db.exec("DELETE FROM login_codes");
-  const {challenge}=await (await call({email:env.TEST_LOGIN_EMAIL},"","/api/trial/code")).json();
+  const {challenge}=await (await call({email:env.MANAGER_EMAIL},"","/api/trial/code")).json();
   const response=await call({challenge,code},"","/api/trial/verify");
   return response.headers.get("set-cookie").split(";")[0];
 }
 const phone=await login(), desktop=await login();
 assert.equal((await call()).status,401);
 // Identity comes only from the session. Headers of a former hosting gateway must not grant anything.
-const forged={"oai-authenticated-user-id":"test","oai-authenticated-user-email":env.TEST_LOGIN_EMAIL};
+const forged={"oai-authenticated-user-id":"test","oai-authenticated-user-email":env.MANAGER_EMAIL};
 for(const path of ["/api/schedule","/api/mine"]) assert.equal((await call(undefined,"",path,forged)).status,401);
 const read=async cookie=>(await call(undefined,cookie)).json();
 const day="2027-01-15", times={day,start:"08:00",end:"15:00"};
@@ -69,7 +74,7 @@ await write(desktop,"shift",{...times,id:slot.id,end:"13:00"});
 assert.equal(mails.length,2);
 assert.match(mails[1].subject,/Brigádník .*08:00–13:00/);
 assert.match(mails[1].text,/pohled=brigadnik&den=2027-01-15/);
-for (const mail of mails) assert.deepEqual(mail.to,[env.TEST_LOGIN_EMAIL]);
+for (const mail of mails) assert.deepEqual(mail.to,[env.MANAGER_EMAIL]);
 const shift=(await read(phone)).shifts[0];
 const id=shift.id;
 assert.equal(shift.end-shift.start,300);
@@ -80,7 +85,7 @@ for(const note of ["","   ",null,"a".repeat(251)]) await write(phone,"absence",{
 assert.equal(mails.length,2);
 const missing=await write(phone,"absence",{id,note:"private note"});
 assert.equal(missing.notification,"sent");
-assert.deepEqual(mails[2].to,[env.TEST_LOGIN_EMAIL]);
+assert.deepEqual(mails[2].to,[env.MANAGER_EMAIL]);
 assert.match(mails[2].subject,/Žádost o zrušení směny .*08:00–13:00/);
 assert.ok(mails[2].text.includes("den=2027-01-15&vypadek="+id));
 assert.ok(mails[2].text.includes("private note"));
@@ -286,10 +291,10 @@ console.log("Shared private roster, second manager with own code and forged iden
     assert.match((await unknown.json()).error,/požádej vedoucího o registrační odkaz/);
   }
   assert.equal(db.prepare("SELECT COUNT(*) n FROM login_codes WHERE used=0 OR email LIKE '%@%'").get().n,0);
-  const known=await ask(env.TEST_LOGIN_EMAIL);
+  const known=await ask(env.MANAGER_EMAIL);
   assert.equal(known.status,200);
-  assert.deepEqual(sent.map(mail=>mail.to[0]),[env.TEST_LOGIN_EMAIL]);
-  assert.equal((await ask(env.TEST_LOGIN_EMAIL)).status,429);
+  assert.deepEqual(sent.map(mail=>mail.to[0]),[env.MANAGER_EMAIL]);
+  assert.equal((await ask(env.MANAGER_EMAIL)).status,429);
   assert.equal((await ask("not-an-email")).status,400);
   // Five wrong attempts use up a code.
   const first=(await known.json()).challenge, wrong=code==="000000"?"000001":"000000";
@@ -298,15 +303,15 @@ console.log("Shared private roster, second manager with own code and forged iden
   // Ten codes a day per address, sixty an hour per client.
   db.exec("DELETE FROM login_codes");
   for(let i=0;i<10;i++) {
-    assert.equal((await ask(env.TEST_LOGIN_EMAIL)).status,200);
+    assert.equal((await ask(env.MANAGER_EMAIL)).status,200);
     db.exec("UPDATE login_codes SET issued=issued-61");
   }
-  assert.equal((await ask(env.TEST_LOGIN_EMAIL)).status,429);
+  assert.equal((await ask(env.MANAGER_EMAIL)).status,429);
   db.exec("DELETE FROM login_codes");
-  const client={"CF-Connecting-IP":"192.0.2.1"};
+  const client={"X-Real-IP":"192.0.2.1"};
   for(let i=0;i<60;i++) assert.equal((await ask("person"+i+"@example.invalid",client)).status,404);
   assert.equal((await ask("person60@example.invalid",client)).status,429);
-  assert.equal((await ask("person60@example.invalid",{"CF-Connecting-IP":"192.0.2.2"})).status,404);
+  assert.equal((await ask("person60@example.invalid",{"X-Real-IP":"192.0.2.2"})).status,404);
   db.exec("DELETE FROM login_codes");
   delete env.STAFF_LOGIN_ENABLED;
   globalThis.fetch=previousFetch;
@@ -318,7 +323,7 @@ const profile=n=>({name:"Test "+n,email:"test"+n+"@example.invalid"});
 await write(desktop,"addMember",profile(1));
 await write(desktop,"addMember",profile(2));
 await write(desktop,"addMember",profile(2),400);
-await write(desktop,"addMember",{...profile(3),email:env.TEST_LOGIN_EMAIL},400);
+await write(desktop,"addMember",{...profile(3),email:env.MANAGER_EMAIL},400);
 assert.equal((await staff(1,undefined)).status,401);
 const [a,b]=(await read(desktop)).members;
 await write(desktop,"editMember",{...profile(2),id:b.id,name:"Test 02"});
@@ -360,12 +365,10 @@ assert.equal((await mine(2,two)).availability.length,0);
 await act(2,two,{action:"withdraw",id:own.id},403);
 const other=(await act(2,two,entry)).availability[0];
 const beforeStaffApproval=staffMail.length;
-env.APP_BASE_URL="https://rozpis.example.invalid";
 await write(desktop,"approve",{entries:[
   {id:own.id,start:"08:00",end:"12:00"},
   {id:other.id,start:"09:00",end:"13:00"}
 ]});
-delete env.APP_BASE_URL;
 const confirmations=staffMail.slice(beforeStaffApproval);
 assert.equal(confirmations.length,2);
 assert.deepEqual(confirmations.map(m=>m.to),[[profile(1).email],[profile(2).email]]);
@@ -627,7 +630,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  const otpFetch=globalThis.fetch;
  globalThis.fetch=async(url,options)=>{
    const key=options.headers["Idempotency-Key"];
-   if(key.startsWith("roster-trial/")) return otpFetch(url,options);
+   if(key.startsWith("login/")) return otpFetch(url,options);
    notices.push({key,...JSON.parse(options.body)});
    return {ok:true};
  };
@@ -642,7 +645,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  assert.equal(waiting.notification,"sent");
  assert.equal((await act(8,applicant,registration)).registration,"pending");
  assert.equal(notices.length,1);
- assert.deepEqual(notices[0].to,[env.TEST_LOGIN_EMAIL]);
+ assert.deepEqual(notices[0].to,[env.MANAGER_EMAIL]);
  assert.match(notices[0].text,/pohled=vedouci/);
  assert.ok(!notices[0].text.includes(registration.name));
  assert.equal((await staff(8,undefined,applicant,"/api/schedule")).status,403);
@@ -748,7 +751,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  assert.equal(done.registration,"approved");
  assert.equal((await get(trial)).registration,"approved");
  assert.equal(sent.length,2);
- for(const mail of sent) assert.deepEqual(mail.to,[env.TEST_LOGIN_EMAIL]);
+ for(const mail of sent) assert.deepEqual(mail.to,[env.MANAGER_EMAIL]);
  assert.match(sent[0].text,/pohled=vedouci&test=1/);
  assert.match(sent[1].text,/pohled=brigadnik&test=1/);
  for(const [data,pattern] of [[start,/Odeslat žádost/],[pending,/Přejít ke schválení/],[queue,/Schválit.*Zamítnout/],[done,/Vynulovat zkoušku/]]){
@@ -782,7 +785,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  const canceled=await write(desktop,"cancelShift",{id:shift.id,reason:"Málo práce na balení"});
  assert.equal(canceled.notification,"sent");
  assert.match(outbound[0].text,/Málo práce na balení/);
- assert.equal(outbound[0].reply_to,env.TEST_LOGIN_EMAIL);
+ assert.equal(outbound[0].reply_to,env.MANAGER_EMAIL);
  const record=canceled.outcomes.at(-1);
  const self=await (await call(undefined,phone,"/api/mine")).json();
  assert.ok(self.ownOutcomes.some(row=>row.day===testDay&&row.reason==="Málo práce na balení"));
@@ -994,10 +997,10 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
     assert.ok(!(await response.text()).includes("database"));
     globalThis.fetch=async()=>({ok:false,status:403});
     db.exec("DELETE FROM login_codes");
-    assert.equal((await call({email:env.TEST_LOGIN_EMAIL},"","/api/trial/code")).status,502);
+    assert.equal((await call({email:env.MANAGER_EMAIL},"","/api/trial/code")).status,502);
   } finally {console.error=originalError;}
   assert.match(lines[0],/GET \/registrace\/….*database is locked/s);
-  assert.match(lines[1],/Resend odpověděl 403/);
+  assert.match(lines[1],/Odesílatel odpověděl 403/);
   assert.ok(!lines.join().includes("tajny-token") && !lines.join().includes("@example"));
   console.log("Program errors differ from lost connection and the server log is useful without personal data OK");
 }
@@ -1035,7 +1038,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
   globalThis.fetch=async(_,options)=>{code=JSON.parse(options.body).text.match(/[0-9]{6}/)[0];return {ok:true}};
   const ask=(path,body,cookie="")=>worker.fetch(new Request(origin+path,{method:body?"POST":"GET",
     headers:{cookie,origin,"Content-Type":"application/json"},body:JSON.stringify(body)}),moved);
-  const {challenge}=await (await ask("/api/trial/code",{email:env.TEST_LOGIN_EMAIL})).json();
+  const {challenge}=await (await ask("/api/trial/code",{email:env.MANAGER_EMAIL})).json();
   const cookie=(await ask("/api/trial/verify",{challenge,code})).headers.get("set-cookie").split(";")[0];
   const {reports,replacements,role,canManage,firstDay,lastDay,revision,...plan}=await (await ask("/api/schedule",undefined,cookie)).json();
   const [preview,approved,noted,open,waiting]=payload.shifts;

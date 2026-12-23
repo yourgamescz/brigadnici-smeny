@@ -26,7 +26,7 @@ function randomCode() {
 const normalizeEmail = (value) => typeof value === "string" ? value.trim().toLowerCase() : "";
 const validEmail = (email) => email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 const isManager = (env, email) => Boolean(email) &&
-  [env.TEST_LOGIN_EMAIL, env.ROSTER_SECONDARY_EMAIL].some((value) => normalizeEmail(value) === email);
+  [env.MANAGER_EMAIL, env.ROSTER_SECONDARY_EMAIL].some((value) => normalizeEmail(value) === email);
 
 const registrationEnabled = (env) => env.STAFF_LOGIN_ENABLED === "yes" && env.SELF_REGISTRATION === "yes";
 function validInvite(env, token) {
@@ -67,10 +67,11 @@ async function requestCode(env, request, data, trial) {
   return issue(env, request, email, false);
 }
 
+// X-Real-IP is set by the proxy in front of the server, never by the visitor.
 // Limits: one code a minute and ten a day per address, sixty requests an hour per client.
 async function takeSlot(env, request, { challenge, email, codeKey, used }) {
   const now = nowSeconds();
-  const clientKey = await digest(env.RESEND_API_KEY, "client:" + (request.headers.get("CF-Connecting-IP") || challenge));
+  const clientKey = await digest(env.SESSION_SECRET, "client:" + (request.headers.get("X-Real-IP") || challenge));
   env.DB.prepare("DELETE FROM login_codes WHERE issued<=?").run(now - 86400);
   return env.DB.prepare(
     `INSERT INTO login_codes(challenge,email,client_key,code_key,issued,used)
@@ -93,31 +94,20 @@ async function refuse(env, request, body, status) {
 async function issue(env, request, email, registered) {
   const challenge = crypto.randomUUID();
   const code = randomCode();
-  const codeKey = await digest(env.RESEND_API_KEY, "code:" + challenge + ":" + code);
+  const codeKey = await digest(env.SESSION_SECRET, "code:" + challenge + ":" + code);
   if (!await takeSlot(env, request, { challenge, email, codeKey, used: 0 })) {
     return reply({ error: "Nový kód teď poslat nejde. Zkus to prosím za minutu." }, 429);
   }
 
-  let sent;
   try {
-    sent = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      signal: AbortSignal.timeout(8000),
-      headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json",
-        "Idempotency-Key": "roster-trial/" + challenge },
-      body: JSON.stringify({
-        from: env.RESEND_FROM || "YourGames <onboarding@resend.dev>",
-        to: [email],
-        subject: "YourGames · přihlašovací kód",
-        text: `Tvůj kód pro přihlášení do rozpisu směn je ${code}. Platí 10 minut.`,
-      }),
+    await env.sendMail({
+      to: email,
+      subject: "YourGames · přihlašovací kód",
+      text: `Tvůj kód pro přihlášení do rozpisu směn je ${code}. Platí 10 minut.`,
+      key: "login/" + challenge,
     });
   } catch (error) {
-    sent = null;
     logError("přihlašovací kód se neodeslal", error);
-  }
-  if (!sent?.ok) {
-    if (sent) logError("přihlašovací kód se neodeslal", "Resend odpověděl " + sent.status);
     env.DB.prepare("UPDATE login_codes SET used=1 WHERE challenge=?").run(challenge);
     return reply({ error: "Kód se nepodařilo předat k odeslání. Zkus to za minutu." }, 502);
   }
@@ -132,7 +122,7 @@ async function verify(env, challenge, code) {
     return reply({ error: "Zadej šestimístný kód." }, 400);
   }
   const now = nowSeconds();
-  const codeKey = await digest(env.RESEND_API_KEY, "code:" + challenge + ":" + code);
+  const codeKey = await digest(env.SESSION_SECRET, "code:" + challenge + ":" + code);
   const claim = env.DB.prepare(
     `UPDATE login_codes SET attempts=attempts+1,used=CASE WHEN code_key=? THEN 1 ELSE 0 END
      WHERE challenge=? AND issued>=? AND used=0 AND attempts<5 RETURNING used,email`,
@@ -142,7 +132,7 @@ async function verify(env, challenge, code) {
   const member = findMember(env.DB, email);
   const subject = isManager(env, email) ? "manager" : member ? memberSubject(member) : "applicant";
   const token = crypto.randomUUID() + crypto.randomUUID();
-  const sessionKey = await digest(env.RESEND_API_KEY, "session:" + token);
+  const sessionKey = await digest(env.SESSION_SECRET, "session:" + token);
   env.DB.prepare("DELETE FROM sessions WHERE expires<=?").run(now);
   env.DB.prepare("INSERT INTO sessions VALUES(?,?,?,?)").run(sessionKey, email, subject, now + 604800);
   return reply({ ok: true }, 200, {
@@ -153,7 +143,7 @@ async function verify(env, challenge, code) {
 async function currentSession(env, request) {
   const token = request.headers.get("Cookie")?.match(/(?:^|;\s*)__Host-roster-trial=([a-f0-9-]{72})(?:;|$)/)?.[1];
   if (!token) return null;
-  const key = await digest(env.RESEND_API_KEY, "session:" + token);
+  const key = await digest(env.SESSION_SECRET, "session:" + token);
   return env.DB.prepare("SELECT email,subject FROM sessions WHERE session_key=? AND expires>?").get(key, nowSeconds());
 }
 
@@ -232,7 +222,7 @@ async function handleRequest(request, env) {
   if (!registration && !["/api/mine","/api/schedule", "/api/trial/code", "/api/trial/verify", "/api/trial/session"].includes(url.pathname)) {
     return reply({ error: "Stránka nebyla nalezena." }, 404);
   }
-  if (!env.RESEND_API_KEY || !env.DB || !normalizeEmail(env.TEST_LOGIN_EMAIL)) return failure();
+  if (!env.SESSION_SECRET || !env.sendMail || !env.DB || !normalizeEmail(env.MANAGER_EMAIL)) return failure();
   if (registration) {
     return validInvite(env, registration[1])
       ? page("register.html") : page("invite-invalid.html", "text/html", 404);

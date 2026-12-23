@@ -1,4 +1,3 @@
-const defaultAppOrigin = "https://yourgames-rozpis-smen-2027.lufthonza.chatgpt.site";
 const dutyNames = {packing:"Balení", returns:"Vratky", labels:"Štítky"};
 const noticeDate = new Intl.DateTimeFormat("cs-CZ",{
   weekday:"long", day:"numeric", month:"long", year:"numeric", timeZone:"Europe/Prague"
@@ -7,7 +6,7 @@ const noticeDate = new Intl.DateTimeFormat("cs-CZ",{
 function applicationLink(env, params) {
   let url;
   try {
-    url = new URL(env.APP_BASE_URL?.trim() || defaultAppOrigin);
+    url = new URL(env.APP_BASE_URL);
   } catch {
     return null;
   }
@@ -36,7 +35,7 @@ function availabilityMail(env, plan, items) {
   if (!link) return "failed";
   const name = plan.members.find(person => person.id === first.worker)?.name || "Soukromý test";
   const label = items.length === 1 ? noticeSlot(first) : countLabel(items.length, ["den", "dny", "dní"]);
-  return sendNotice(env, env.TEST_LOGIN_EMAIL?.trim(), "schedule/" + first.id,
+  return sendNotice(env, env.MANAGER_EMAIL?.trim(), "schedule/" + first.id,
     "YourGames · Vedoucí · Nová žádost o směnu · " + label,
     name + " požádal o směnu.\n\n" + items.map(noticeSlot).join("\n") +
     "\n\nZkontrolovat žádost\n" + link);
@@ -48,7 +47,7 @@ function absenceMail(env, plan, shift, request, revision) {
   const {goal, count} = packingCoverage(plan, shift.day);
   const name = plan.members.find(person => person.id === shift.worker)?.name || "Soukromý test";
   const title = (request.urgent ? "Urgentní · " : "") + "Žádost o zrušení směny";
-  return sendNotice(env, env.TEST_LOGIN_EMAIL?.trim(), "absence/" + shift.id + "/" + revision,
+  return sendNotice(env, env.MANAGER_EMAIL?.trim(), "absence/" + shift.id + "/" + revision,
     "YourGames · " + title + " · " + noticeSlot(shift),
     `Žádost čeká na tvoje rozhodnutí. Směna je stále obsazená.\nBrigádník: ${name}\nObsazenost dne: ${count}/${goal}\nDůvod: ${request.reason}\n\nOtevřít žádost a rozhodnout\n${link}`);
 }
@@ -78,7 +77,7 @@ async function confirmationMail(env, plan, shifts, keyPrefix="schedule/") {
 }
 
 function workerRecipient(env,plan,worker) {
-  return worker==="preview"?env.TEST_LOGIN_EMAIL?.trim():
+  return worker==="preview"?env.MANAGER_EMAIL?.trim():
     env.STAFF_LOGIN_ENABLED==="yes"?plan.members.find(person=>person.id===worker)?.email:null;
 }
 function shiftDescription(shift) {
@@ -100,7 +99,7 @@ function cancellationMail(env,plan,record) {
 }
 
 function notifyRegistration(env,{id,approved,email},trial=false) {
-  const recipient=approved && !trial ? email : env.TEST_LOGIN_EMAIL?.trim();
+  const recipient=approved && !trial ? email : env.MANAGER_EMAIL?.trim();
   const params={pohled:approved?"brigadnik":"vedouci"};
   if(trial)params.test="1";
   const link=applicationLink(env,params);
@@ -120,21 +119,8 @@ async function sendNotice(env,recipient,key,subject,text) {
     return "failed";
   }
   try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method:"POST",
-      signal:AbortSignal.timeout(8000),
-      headers:{Authorization:"Bearer "+env.RESEND_API_KEY,"Content-Type":"application/json",
-        "Idempotency-Key":key},
-      body:JSON.stringify({
-        from:env.RESEND_FROM || "YourGames <onboarding@resend.dev>",
-        to:[recipient],
-        reply_to:env.TEST_LOGIN_EMAIL?.trim(),
-        subject,
-        text
-      })
-    });
-    if(!response.ok) logError(kind,"Resend odpověděl "+response.status);
-    return response.ok ? "sent" : "failed";
+    await env.sendMail({to:recipient,replyTo:env.MANAGER_EMAIL?.trim(),subject,text,key});
+    return "sent";
   } catch (error) {
     logError(kind,error);
     return "failed";

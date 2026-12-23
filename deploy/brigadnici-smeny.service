@@ -1,0 +1,32 @@
+[Unit]
+Description=YourGames · Rozpis směn
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=brigadnici
+Group=brigadnici
+WorkingDirectory=/srv/brigadnici-smeny
+EnvironmentFile=/etc/brigadnici-smeny.env
+Environment=PORT=8790 DATABASE_PATH=/var/lib/brigadnici-smeny/rozpis.sqlite
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server.mjs
+Restart=on-failure
+RestartSec=3
+
+# Aplikace smí zapisovat jen do /var/lib/brigadnici-smeny.
+StateDirectory=brigadnici-smeny
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

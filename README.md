@@ -16,6 +16,7 @@ Test sestaví aplikaci a používá dočasnou databázi v paměti. E-maily zachy
 - `web/` obsahuje rozhraní brigádníka, vedoucího a přihlášení.
 - `worker/` obsahuje API, plánování, oznámení, uzávěrku a export.
 - `drizzle/` obsahuje SQL migrace.
+- `server.mjs`, `mail.mjs`, `backup.mjs` a `deploy/` jsou pro provoz na serveru.
 
 ## Lokální spuštění
 
@@ -31,15 +32,6 @@ Přihlašuje se e-mailem a jednorázovým kódem. Relace patří ověřenému e-
 
 ## Nasazení
 
-Aplikace potřebuje Node.js 24 a databázi SQLite. Na Cloudflare Workers už neběží. Provozní server pro droplet teprve vznikne, viz [docs/AUDIT.md](docs/AUDIT.md). Migrace z `drizzle/` spouští `openDatabase()` v `db.mjs`.
+Aplikace běží na vlastním serveru s Node.js 24 a SQLite, spouští ji `server.mjs`. Instalaci, aktualizace, zálohy a obnovu popisuje [docs/PROVOZ.md](docs/PROVOZ.md), všechna nastavení [deploy/brigadnici-smeny.env.example](deploy/brigadnici-smeny.env.example).
 
-| Proměnná | Význam |
-| --- | --- |
-| `TEST_LOGIN_EMAIL` | E-mail vedoucího, chodí na něj upozornění |
-| `ROSTER_SECONDARY_EMAIL` | E-mail druhého vedoucího (nepovinné) |
-| `RESEND_API_KEY`, `RESEND_FROM` | Odesílání e-mailů z ověřené domény. Změna klíče všechny odhlásí |
-| `APP_BASE_URL` | Adresa aplikace pro odkazy v e-mailech |
-| `STAFF_LOGIN_ENABLED` | `yes` povolí přihlášení brigádníků |
-| `SELF_REGISTRATION` | `yes` povolí registraci přes odkaz |
-
-Klíč Resend, provozní databáze a konfigurace konkrétního nasazení patří mimo Git.
+Hesla, provozní databáze a vyplněné nastavení patří mimo Git.

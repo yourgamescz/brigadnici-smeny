@@ -17,11 +17,3 @@ assets.logo = await readFile(new URL("web/yourgames.webp", import.meta.url), "ba
 const source = await concatenate(["storage", "months", "excel", "planning", "notifications", "schedule", "rehearsal", "index"].map(name => "worker/" + name + ".js"));
 await mkdir(new URL("dist/server/", import.meta.url), { recursive: true });
 await writeFile(new URL("dist/server/index.js", import.meta.url), "const assets = " + JSON.stringify(assets) + ";\n" + source);
-try {
-  const hosting = await sourceFile(".openai/hosting.json");
-  JSON.parse(hosting);
-  await mkdir(new URL("dist/.openai/", import.meta.url), { recursive: true });
-  await writeFile(new URL("dist/.openai/hosting.json", import.meta.url), hosting);
-} catch (error) {
-  if (error.code !== "ENOENT") throw error;
-}

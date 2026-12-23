@@ -1,0 +1,16 @@
+[Unit]
+Description=Záloha databáze rozpisu směn
+
+[Service]
+Type=oneshot
+User=brigadnici
+Group=brigadnici
+WorkingDirectory=/srv/brigadnici-smeny
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning backup.mjs /var/lib/brigadnici-smeny/rozpis.sqlite /var/lib/brigadnici-smeny/zalohy 30
+StateDirectory=brigadnici-smeny
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
