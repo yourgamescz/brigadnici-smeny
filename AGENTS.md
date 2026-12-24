@@ -53,7 +53,7 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 - **Nový údaj** potřebuje sloupec v nové migraci a řádek v `toRow` i `fromRow` ve `worker/storage.js`. Bez toho se bez varování neuloží.
 - **Mezi načtením a uložením nesmí být `await`**, drží se transakce. E-maily posílej až přes `notify`.
 - **Kolize se hlásí u záznamu**, ne u celého rozpisu. Když akce pracuje s dalším záznamem, přidej jeho id do `outdated()`.
-- **Nová akce** potřebuje zápis do `workerActions` nebo `managerActions`, pravidlo a hlášku v `web/app.js`.
+- **Nová akce** potřebuje zápis do `workerActions` nebo `managerActions`, pravidlo a hlášku v `web/app.js`. Když něco ruší nebo maže, patří k ní i otázka v `questions`.
 - **O oprávněních rozhoduje server.** Kontrola v prohlížeči je jen pro pohodlí. Kapacita, překryvy a konec směny jsou na obou stranách, měň je společně.
 - **`project()` určuje, co vidí brigádník.** Nesmí se tam dostat cizí e-maily, sazby, důvody absencí ani registrační odkaz.
 - **Texty od lidí** vkládej do HTML vždy přes `escapeText()`.
@@ -78,14 +78,21 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 ## Texty a UX
 
 - Česky, tykat, krátké věty. Hláška má říct, co se stalo a co má člověk udělat.
-- Brigádník používá hlavně mobil. Každou jeho obrazovku zkontroluj na šířce 375 px.
-- Brigádník má tři záložky: Moje směny (co ho čeká a co má udělat), Přidat směny (dny, pak čas) a Hodiny. Každá věc patří jen do jedné z nich, podrobnosti se rozbalují až klepnutím.
+- Brigádník používá hlavně mobil. Každou obrazovku zkontroluj na šířce 375 px i na počítači.
+- Každá role má svoje záložky, na mobilu dole, na počítači v liště. Každá věc patří jen do jedné z nich, podrobnosti se rozbalují až klepnutím.
+  - Brigádník: Moje směny (co ho čeká a co má udělat), Přidat směny (dny, pak čas) a Hodiny.
+  - Vedoucí: Přehled (příštích 7 dní a všechno, co čeká na rozhodnutí, rovnou s tlačítky), Kalendář (měsíc a vybraný den), Hodiny (uzávěrka ve třech krocích a výkaz) a Lidé.
+- Seznamy a bloky skládej ze `section()`, `line()`, `fold()` a `duo()` ve `web/shared.js`. Co má `keep()`, zůstane po překreslení otevřené.
 - Barvy ber z proměnných na začátku `web/style.css`, vycházejí z firemní šedé do modra `#2A2F33` a zelené `#95D630`. Nový vzhled přepiš na místě, nepřidávej další vrstvu na konec souboru.
+- Zelená je potvrzené, moje a hlavní tlačítko, oranžová chce pozornost, modrá čeká na někoho dalšího, červená je zrušené a mazání. Holky a kluky odlišuje jen zkosená značka před jménem.
 - Rámeček dej jen tomu, co má něco říct (pole formuláře, vybraný den, nejbližší směna, chybějící docházka nebo lidé). Plochy odděluje odstín šedé.
-- Stav ukazuje barva textu, ikona nebo rámeček, ne zabarvená plocha. Na tmavém pozadí vypadá špatně. Výjimkou jsou hlavní tlačítko, vybrané položky a jména holek a kluků.
+- Stav ukazuje barva textu, ikona nebo rámeček, ne zabarvená plocha. Na tmavém pozadí vypadá špatně. Výjimkou jsou hlavní tlačítko, vybrané položky a dnešek.
+- Obsazenost, hodiny a limity ukazují zkosené dílky z `places()` a `share()`, sklon mají z loga. Číslo je vždycky vedle nich.
 - Ikony jsou v `iconPaths` ve `web/shared.js` a vkládá je `icon()`. Ikona doplňuje text. Sama může stát jen tam, kde má popis pro čtečky nebo legendu.
-- Nadpisy jsou Barlow 800, hlavní nadpis stránky kurzívou. Jiné řezy než 400, 600 a 800 v projektu nejsou.
-- Vedle `#sync` v liště se píše jen to, co se zrovna děje nebo nepovedlo. Když je vše uložené, je prázdný.
+- Text je Barlow 400, nadpisy a důležité věci 600. Kurzíva 800 je jen na názvu v liště, jiné řezy v projektu nejsou.
+- Ptej se přes `ask()`, ne přes `confirm()`. Tlačítko v otázce říká, co udělá.
+- Výsledek akce ukazuje `message()` nad stránkou, aby se obsah neposunul. Chyba zůstane, ostatní po chvíli zmizí.
+- `#sync` v liště píše jen to, co se zrovna děje nebo nepovedlo. Když je vše uložené, je prázdný.
 
 ## Než změnu odevzdáš
 

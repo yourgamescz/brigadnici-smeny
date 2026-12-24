@@ -38,6 +38,7 @@ function showStep(verifying) {
   requestForm.hidden = verifying;
   verifyForm.hidden = !verifying;
   if (verifying) verifyForm.reset();
+  document.querySelectorAll(".stages li").forEach((stage, index) => index === Number(verifying) ? stage.setAttribute("aria-current", "step") : stage.removeAttribute("aria-current"));
   (verifying ? verifyForm.elements.code : requestForm.elements.email).focus();
 }
 
@@ -61,6 +62,7 @@ requestForm.addEventListener("submit", async (event) => {
     document.querySelector("#code-sent").textContent = (signIn ? "Registraci už máš, stačí se přihlásit. " : "") +
       `Kód jsme poslali na ${email}. Platí 10 minut.`;
     verifyButton.textContent = signIn ? "Přihlásit se" : verifyLabel;
+    if (signIn) document.querySelector(".stages").hidden = true;
     showStep(true);
   } catch (error) {
     // Going back and forth within a minute must not cost the visitor the code they already have.

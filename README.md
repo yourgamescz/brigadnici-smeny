@@ -28,7 +28,7 @@ Aplikace běží na http://localhost:8787, vedoucí se přihlašuje jako `vedouc
 
 ## Přihlášení a registrace
 
-Přihlašuje se e-mailem a jednorázovým kódem. Relace patří ověřenému e-mailu, hlavičkám od hostingu aplikace nevěří. Vedoucí ve Správě brigádníků vytvoří registrační odkaz `/registrace/<token>`. Kdo ho má, může se zaregistrovat, přístup k rozpisu ale dostane až po schválení. Nový odkaz ten předchozí zneplatní.
+Přihlašuje se e-mailem a jednorázovým kódem. Relace patří ověřenému e-mailu, hlavičkám od hostingu aplikace nevěří. Vedoucí v záložce Lidé vytvoří registrační odkaz `/registrace/<token>`. Kdo ho má, může se zaregistrovat, přístup k rozpisu ale dostane až po schválení. Nový odkaz ten předchozí zneplatní.
 
 ## Nasazení
 

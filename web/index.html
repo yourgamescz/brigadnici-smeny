@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2a2f33">
   <title>Rozpis směn | YourGames</title>
   <link rel="icon" type="image/webp" href="/gorila.webp">
   <link rel="stylesheet" href="/style.css">
@@ -11,10 +12,19 @@
 </head>
 <body>
   <!--header-->
-  <main>
+  <div class="toasts">
     <p id="feedback" role="status" hidden></p>
     <button id="refresh-schedule" type="button" class="primary" hidden>Načíst změny rozpisu</button>
-    <div id="view"></div>
+  </div>
+  <main>
+    <div id="view"><p class="loading">Načítám rozpis…</p></div>
   </main>
+  <dialog id="ask" aria-labelledby="ask-title" aria-describedby="ask-text">
+    <form method="dialog">
+      <h2 id="ask-title"></h2>
+      <p id="ask-text"></p>
+      <div class="actions"><button value="">Zpět</button><button value="yes"></button></div>
+    </form>
+  </dialog>
 </body>
 </html>

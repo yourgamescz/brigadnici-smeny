@@ -132,13 +132,25 @@ assert.equal((await read(phone)).shifts.length,0);
 console.log("Two sessions, schedule sync, validation, conflict, hours, absence and removal OK");
 import vm from "node:vm";
 const bounds={firstDay:"2027-01-01",lastDay:"2027-12-31"};
-for (const mode of ["vedouci","brigadnik"]) {
-  const handlers={};
-  const view={classList:{toggle(){}},querySelector:()=>null,addEventListener(type,fn){handlers[type]=fn}};
-  const document={querySelector:()=>view,addEventListener(){}};
-  const context={document,history:{replaceState(){}},location:{search:"?pohled="+mode+"&den="+shift.day},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>({...bounds,revision:1,shifts:[shift],availability:[]})})};
-  vm.runInNewContext(assets["app.js"],context);
+// The page in a browser without a screen. "answer" is the state from the server, or a function used as fetch.
+async function openPage(search,answer,extra={}) {
+  const elements=new Map(), handlers={};
+  const element=name=>{
+    if(!elements.has(name)) elements.set(name,{hidden:true,textContent:"",innerHTML:"",classList:{toggle(){}},querySelector:()=>null,
+      addEventListener(type,fn){handlers[name+" "+type]=fn}});
+    return elements.get(name);
+  };
+  const document={hidden:false,querySelector:element,addEventListener(){}};
+  const context=vm.createContext({document,window:document,history:{replaceState(){},pushState(){}},location:{search},URLSearchParams,AbortSignal,Date,
+    setInterval(){},setTimeout(){},clearTimeout(){},fetch:typeof answer==="function"?answer:async()=>({ok:true,status:200,json:async()=>answer}),...extra});
+  const run=source=>vm.runInContext(source,context);
+  run(assets["app.js"]);
   await new Promise(resolve=>setImmediate(resolve));
+  const tap=dataset=>handlers["#view click"]({target:{closest:()=>({hasAttribute:()=>false,getAttribute:()=>null,dataset})}});
+  return {run,tap,document,element,view:element("#view")};
+}
+for (const mode of ["vedouci","brigadnik"]) {
+  const {run,tap,view}=await openPage("?pohled="+mode+(mode==="vedouci"?"&cast=kalendar":"")+"&den="+shift.day,{...bounds,revision:1,shifts:[shift],availability:[]});
   assert.match(view.innerHTML,/08:00–13:00/);
   if(mode==="vedouci"){
     assert.match(view.innerHTML,/5 h/);
@@ -147,7 +159,6 @@ for (const mode of ["vedouci","brigadnik"]) {
   }
   if(mode==="brigadnik"){
     assert.match(view.innerHTML,/Nejbližší směna/);
-    const run=source=>vm.runInNewContext(source,context);
     assert.equal(run(`[
       {day:"2027-01-15",start:480,end:780},{day:"2027-01-15",start:480,end:781},{day:"2027-02-01",start:0,end:60}
     ].map(s=>shiftOver(s,{day:"2027-01-15",time:"13:00"})).join()`),"true,false,false");
@@ -166,8 +177,7 @@ for (const mode of ["vedouci","brigadnik"]) {
       "2027-01-15":{people:[{name:"Ty",duties:["packing"]},{name:"Test A",duties:["packing"]}],packing:2,limit:4},
       "2027-01-18":{people:[{name:"Test B",duties:["returns"]}],packing:0,limit:4},
       "2027-01-19":{people:[],packing:4,limit:4},"2027-01-20":{people:[],packing:0,limit:4,closed:true}
-    };workerTab="pridat";draw()`);
-    const tap=dataset=>handlers.click({target:{closest:()=>({hasAttribute:()=>false,dataset})}});
+    };tab="pridat";draw()`);
     assert.match(view.innerHTML,/data-pick="2027-01-21"[^>]*disabled/);
     assert.doesNotMatch(view.innerHTML,/Test A|Vybrat čas/);
     // The calendar shows free places, open duties and own times without opening the day.
@@ -220,13 +230,8 @@ assert.match(batch[0].text,/13:30–17:00/);
 assert.match(batch[0].text,/den=2027-02-01/);
 console.log("29 days across two months, one digest, invalid batches fully rejected OK");
 {
-  const view={classList:{toggle(){}},addEventListener(){}};
-  const document={querySelector:()=>view,addEventListener(){}};
-  const context=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled=brigadnik"},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>({...bounds,revision:1,shifts:[],availability:[]})})});
-  const run=source=>vm.runInContext(source,context);
-  run(assets["app.js"]);
-  await new Promise(resolve=>setImmediate(resolve));
-  run('for(const day of ["2027-01-30","2027-02-02"]) draft.set(day,{day,start:"",end:""}); workerTab="cas"; draw()');
+  const {run,view}=await openPage("?pohled=brigadnik",{...bounds,revision:1,shifts:[],availability:[]});
+  run('for(const day of ["2027-01-30","2027-02-02"]) draft.set(day,{day,start:"",end:""}); tab="cas"; draw()');
   assert.match(view.innerHTML,/Pro všechny dny/);
   assert.match(view.innerHTML,/class="primary send" disabled>.*Odeslat 2 žádosti/);
   run('sharedTime={start:"08:00",end:"07:00"}; applySharedTime()');
@@ -251,12 +256,7 @@ console.log("29 days across two months, one digest, invalid batches fully reject
     assert.deepEqual(await read(phone),before);
   }
   assert.equal(batch.length,1);
-  const view={classList:{toggle(){}},addEventListener(){}};
-  const document={querySelector:()=>view,addEventListener(){}};
-  const context=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled=vedouci"},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>before})});
-  const run=source=>vm.runInContext(source,context);
-  run(assets["app.js"]);
-  await new Promise(resolve=>setImmediate(resolve));
+  const {run,view}=await openPage("?pohled=vedouci",before);
   assert.match(view.innerHTML,/Potvrdit všechny směny \(30\)/);
   run('reviewRows()[0].e.selected=false;reviewRows()[2].e.start="09:30";reviewRows()[2].e.end="12:45";draw()');
   assert.match(view.innerHTML,/Potvrdit vybrané směny \(29\) · 195,75 h/);
@@ -276,8 +276,8 @@ console.log("29 days across two months, one digest, invalid batches fully reject
     {id:"packing-shift",day:selectedDay,status:"confirmed",worker:"fixture-a",start:480,end:750},
     {id:"labels-shift",day:selectedDay,status:"confirmed",worker:"fixture-b",start:480,end:750,duty:"labels"}
   ])`);
-  assert.match(dayGroups,/Balení \(1\).*Štítky \(1\).*Vratky \(0\)/s);
-  assert.equal((dayGroups.match(/<summary>Upravit<\/summary>/g)||[]).length,2);
+  assert.match(dayGroups,/Balení<\/span><span class="count">1<.*Štítky<\/span><span class="count">1<.*Vratky<\/span> 0</s);
+  for(const id of ["packing","labels"]) assert.ok(dayGroups.includes(`<details class="line " data-keep="shift-${id}-shift"`));
   run("state=original");
   await write(desktop,"approve",{entries:input});
   const after=await read(phone);
@@ -493,14 +493,10 @@ await act(4,four,complete,403);
 db.exec("DELETE FROM login_codes");
 assert.ok(!(await mine(4,await staffLogin(4))).needsName);
 {
- const view={classList:{toggle(){}},addEventListener(){}};
- const document={querySelector:()=>view,addEventListener(){}};
- const ctx=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled=brigadnik"},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async(_,opts)=>({ok:true,json:async()=>opts.body?completed:profilePending})});
- vm.runInContext(assets["app.js"],ctx);
- await new Promise(resolve=>setImmediate(resolve));
+ const {run,view}=await openPage("?pohled=brigadnik",async(_,opts)=>({ok:true,json:async()=>opts.body?completed:profilePending}));
  assert.match(view.innerHTML,/Jméno a příjmení/);
  assert.doesNotMatch(view.innerHTML,/Moje směny|@/);
- await vm.runInContext('sync({action:"completeProfile"})',ctx);
+ await run('sync({action:"completeProfile"})');
  assert.match(view.innerHTML,/Moje směny/);
  assert.doesNotMatch(view.innerHTML,/completeProfile|@/);
 }
@@ -535,14 +531,12 @@ assert.equal(waiting.status,"confirmed");
 assert.ok(waiting.pending);
 console.log("Absence mail, note privacy, full coverage, permissions, stale revision, assignment and offline save OK");
 {
- const view={classList:{toggle(){}},addEventListener(){}};
- const document={querySelector:()=>view,addEventListener(){}};
- const ctx=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled=vedouci&den=2027-06-01"},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>ready})});
- vm.runInContext(assets["app.js"],ctx);
- await new Promise(resolve=>setImmediate(resolve));
- assert.match(view.innerHTML,/Najít náhradu \(1\)/);
- assert.match(view.innerHTML,/Potvrdit náhradu/);
- assert.ok(view.innerHTML.includes('data-slot="'+full.id+'"'));
+ // The replacement can be confirmed in the overview and in the calendar.
+ for(const [part,pattern] of [["prehled",/Nemůže přijít.*1 zájemce.*Potvrdit náhradu/s],["kalendar",/Výpadek · 1 zájemce.*Potvrdit náhradu/s]]) {
+  const {view}=await openPage(`?pohled=vedouci&cast=${part}&den=${target.day}`,ready);
+  assert.match(view.innerHTML,pattern);
+  assert.ok(view.innerHTML.includes('data-slot="'+full.id+'"'));
+ }
 }
 {
  const initial=await read(desktop);
@@ -571,41 +565,34 @@ console.log("Absence mail, note privacy, full coverage, permissions, stale revis
  assert.ok((await mine(2,two)).shifts.find(s=>s.id===assigned.id).approved);
  for(const action of ["actual","clearActual"]) await act(2,two,{...data,action},400);
  await act(2,two,{...data,action:"reopenHours"},403);
- const view={classList:{toggle(){}},addEventListener(){}};
- const document={querySelector:()=>view,addEventListener(){}};
- const ctx=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled=vedouci&den="+assigned.day},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>approved})});
- vm.runInContext(assets["app.js"],ctx);
- await new Promise(resolve=>setImmediate(resolve));
- assert.match(view.innerHTML,/Schváleno<strong>7,75 h/);
+ const {run,view}=await openPage("?pohled=vedouci&cast=kalendar&den="+assigned.day,approved);
  assert.match(view.innerHTML,/Odemknout docházku/);
  assert.match(view.innerHTML,/Původní zápis/);
- const split=vm.runInContext('coverage("2027-01-04",["packing","packing","packing","packing","labels","returns"].map((duty,worker)=>({day:"2027-01-04",status:"confirmed",worker,duty})))',ctx);
+ run('tab="hodiny";draw()');
+ assert.match(view.innerHTML,/Schváleno<strong>7,75 h/);
+ const split=run('coverage("2027-01-04",["packing","packing","packing","packing","labels","returns"].map((duty,worker)=>({day:"2027-01-04",status:"confirmed",worker,duty})))');
  assert.equal(split.count,4);
  assert.equal(split.extra,2);
- assert.equal(vm.runInContext('coverage("2027-01-04",[]).goal',ctx),5);
- assert.equal(vm.runInContext('coverage("2027-01-05",[]).goal',ctx),6);
- assert.equal(vm.runInContext('coverage("2027-01-08",[]).goal',ctx),4);
- assert.equal(vm.runInContext('coverage("2027-01-09",[]).goal',ctx),0);
- assert.equal(vm.runInContext('coverage("2027-01-04",Array(2).fill({day:"2027-01-04",worker:"same",status:"confirmed"})).count',ctx),1);
+ assert.equal(run('coverage("2027-01-04",[]).goal'),5);
+ assert.equal(run('coverage("2027-01-05",[]).goal'),6);
+ assert.equal(run('coverage("2027-01-08",[]).goal'),4);
+ assert.equal(run('coverage("2027-01-09",[]).goal'),0);
+ assert.equal(run('coverage("2027-01-04",Array(2).fill({day:"2027-01-04",worker:"same",status:"confirmed"})).count'),1);
  await write(desktop,"reopenHours",{id:assigned.id});
  await act(2,two,{...data,action:"actual"});
  console.log("Weekly and daily capacity, unique count, no breaks, corrections, approval lock and totals OK");
 }
 for(const [mode,plan] of [["vedouci",pending],["brigadnik",missing]]) {
- const view={classList:{toggle(){}},addEventListener(){}};
- const document={querySelector:()=>view,addEventListener(){}};
- const ctx=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled="+mode+"&den=2027-01-15"},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>plan})});
- vm.runInContext(assets["app.js"],ctx);
- await new Promise(resolve=>setImmediate(resolve));
+ const {run,view}=await openPage("?pohled="+mode+"&den=2027-01-15",plan);
  if(mode==="vedouci"){
    assert.match(view.innerHTML,/Schválit zrušení/);
    assert.match(view.innerHTML,/Zamítnout/);
    assert.match(view.innerHTML,/private note/);
-   assert.doesNotMatch(view.innerHTML,/Najít náhradu/);
+   assert.doesNotMatch(view.innerHTML,/Nemůže přijít|Potvrdit náhradu/);
  }else{
    assert.match(view.innerHTML,/Do té doby směna platí/);
    assert.doesNotMatch(view.innerHTML,/Schválit zrušení|private note/);
-   assert.match(vm.runInContext("absenceForm(state.shifts[0])",ctx),/textarea required/);
+   assert.match(run("absenceForm(state.shifts[0])"),/textarea required/);
  }
 }
 console.log("Mandatory reason, pending/approved/denied requests and private history OK");
@@ -721,11 +708,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  await act(2,two,{action:"approveRegistration",id},403);
  await write(desktop,"addMember",profile(8),400);
  for(const [data,pattern] of [[fresh,/Odeslat žádost/],[waiting,/Žádost odeslána/],[queue,/Schválit.*Zamítnout/]]){
-   const view={classList:{toggle(){}},addEventListener(){}};
-   const document={querySelector:()=>view,addEventListener(){}};
-   const ctx=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled="+(data===queue?"vedouci":"brigadnik")},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>data})});
-   vm.runInContext(assets["app.js"],ctx);
-   await new Promise(resolve=>setImmediate(resolve));
+   const {view}=await openPage("?pohled="+(data===queue?"vedouci":"brigadnik"),data);
    assert.match(view.innerHTML,pattern);
    if(data!==queue) assert.doesNotMatch(view.innerHTML,/Moje směny|@/);
  }
@@ -816,11 +799,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  assert.match(sent[0].text,/pohled=vedouci&test=1/);
  assert.match(sent[1].text,/pohled=brigadnik&test=1/);
  for(const [data,pattern] of [[start,/Odeslat žádost/],[pending,/Přejít ke schválení/],[queue,/Schválit.*Zamítnout/],[done,/Vynulovat zkoušku/]]){
-   const view={classList:{toggle(){}},addEventListener(){}};
-   const document={querySelector:()=>view,addEventListener(){}};
-   const ctx=vm.createContext({document,history:{replaceState(){}},location:{search:"?test=1&pohled="+(data.registrations?"vedouci":"brigadnik")},URLSearchParams,AbortSignal,Date,window:document,setInterval(){},fetch:async()=>({ok:true,json:async()=>data})});
-   vm.runInContext(assets["app.js"],ctx);
-   await new Promise(resolve=>setImmediate(resolve));
+   const {view}=await openPage("?test=1&pohled="+(data.registrations?"vedouci":"brigadnik"),data);
    assert.match(view.innerHTML,pattern);
  }
  await post(review,{action:"resetTrial"});
@@ -831,15 +810,9 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
 {
  // A person in the wrong view goes to their own one. Someone without access stays and gets a message.
  const open=async(search,refusal)=>{
-  const went=[], shown=[];
-  const feedback={classList:{toggle(){}},set textContent(text){shown.push(text)}};
-  const view={classList:{toggle(){}},querySelector:()=>null,addEventListener(){}};
-  const document={querySelector:name=>name==="#feedback"?feedback:view,addEventListener(){}};
-  const ctx=vm.createContext({document,history:{replaceState(){}},location:{search,replace:url=>went.push(url)},URLSearchParams,AbortSignal,Date,
-   window:document,setInterval(){},fetch:async()=>({ok:false,status:403,json:async()=>refusal})});
-  vm.runInContext(assets["app.js"],ctx);
-  await new Promise(resolve=>setImmediate(resolve));
-  return [went.join(),shown.at(-1)||""];
+  const went=[];
+  const {element}=await openPage(search,async()=>({ok:false,status:403,json:async()=>refusal}),{location:{search,replace:url=>went.push(url)}});
+  return [went.join(),element("#feedback").textContent];
  };
  assert.deepEqual(await open("",{error:"x"}),["/?pohled=brigadnik",""]);
  assert.deepEqual(await open("?pohled=brigadnik",{error:"x",role:"manager"}),["/?pohled=vedouci",""]);
@@ -944,58 +917,37 @@ env.STAFF_LOGIN_ENABLED="yes";
   console.log("Limity délky JSON se měří v bajtech, odmítnuté požadavky nemění rozpis.");
 }
 {
-  const controls = new Map();
-  const handlers = {};
-  const view={querySelector:()=>null,addEventListener(){}};
-  const document={
-    hidden:false,
-    querySelector(selector) {
-      if(selector==="#view")return view;
-      if(!controls.has(selector))controls.set(selector,{
-        hidden:true,classList:{toggle(){}},addEventListener(type,fn){handlers[selector+type]=fn}
-      });
-      return controls.get(selector);
-    },
-    addEventListener(){}
-  };
   const loader={...bounds,revision:1,shifts:[],availability:[],crew:{}};
   const remote={...loader,revision:2};
   let active=loader, posted;
-  const context=vm.createContext({
-    document,history:{replaceState(){}},location:{search:"?pohled=brigadnik"},
-    URLSearchParams,AbortSignal,Date,window:document,setInterval(){},
-    fetch:async(_,opts)=>opts.method
-      ? posted ? (posted.push(JSON.parse(opts.body)),{ok:true,status:200,json:async()=>({...loader,revision:4})})
-        : {ok:false,status:409,json:async()=>({error:"Rozpis se změnil."})}
-      : {ok:true,status:200,json:async()=>active}
-  });
-  const run=source=>vm.runInContext(source,context);
-  run(assets["app.js"]);
-  await new Promise(resolve=>setImmediate(resolve));
+  const {run,document,element}=await openPage("?pohled=brigadnik",async(_,opts)=>opts.method
+    ? posted ? (posted.push(JSON.parse(opts.body)),{ok:true,status:200,json:async()=>({...loader,revision:4})})
+      : {ok:false,status:409,json:async()=>({error:"Rozpis se změnil."})}
+    : {ok:true,status:200,json:async()=>active});
   run('dirty=true; draft.set("2027-01-03",{day:"2027-01-03",start:"08:00",end:"09:00"})');
   await run('sync({action:"availability"})');
   assert.equal(run("dirty"),true);
-  assert.equal(controls.get("#refresh-schedule").hidden,false);
+  assert.equal(element("#refresh-schedule").hidden,false);
   active=remote;
   await run("sync()");
   assert.equal(run("state.revision"),1);
   // The label admits the clash, the draft stays and other work can still be saved.
-  assert.equal(controls.get("#sync").textContent,"Neuloženo");
+  assert.equal(element("#sync").textContent,"Neuloženo");
   await run("sync(undefined,{applyRemote:true})");
   assert.equal(run("state.revision"),2);
   assert.equal(run('draft.get("2027-01-03").start'),"08:00");
-  assert.equal(controls.get("#refresh-schedule").hidden,true);
+  assert.equal(element("#refresh-schedule").hidden,true);
   // A change elsewhere is only announced. Saving goes on and names the revision the person was looking at.
   active={...loader,revision:3};
   run("dirty=true");
   await run("sync()");
   assert.equal(run("state.revision"),2);
-  assert.equal(controls.get("#sync").textContent,"Nové změny");
+  assert.equal(element("#sync").textContent,"Nové změny");
   posted=[];
   await run('save({action:"withdraw",id:"x"})');
   assert.deepEqual(posted,[{revision:2,action:"withdraw",id:"x"}]);
   assert.equal(run("state.revision"),4);
-  assert.equal(controls.get("#refresh-schedule").hidden,true);
+  assert.equal(element("#refresh-schedule").hidden,true);
   // Nor does a refresh redraw the page under someone who is just filling in a field.
   active={...loader,revision:5};
   document.activeElement={matches:()=>true};
@@ -1048,18 +1000,9 @@ env.STAFF_LOGIN_ENABLED="yes";
 {
   // A bug in our own code must not look like a lost connection, and the server log must help without leaking data.
   async function open(fetch) {
-    const controls=new Map(), logged=[];
-    const view={querySelector:()=>null,addEventListener(){}};
-    const document={hidden:false,addEventListener(){},querySelector(selector){
-      if(selector==="#view")return view;
-      if(!controls.has(selector))controls.set(selector,{hidden:true,classList:{toggle(){}},addEventListener(){}});
-      return controls.get(selector);
-    }};
-    const context=vm.createContext({document,history:{replaceState(){}},location:{search:"?pohled=brigadnik"},
-      URLSearchParams,AbortSignal,Date,window:document,setInterval(){},console:{error:error=>logged.push(error)},fetch});
-    vm.runInContext(assets["app.js"],context);
-    await new Promise(resolve=>setImmediate(resolve));
-    return {label:controls.get("#sync").textContent,text:controls.get("#feedback").textContent,logged:logged.length};
+    const logged=[];
+    const {element}=await openPage("?pohled=brigadnik",fetch,{console:{error:error=>logged.push(error)}});
+    return {label:element("#sync").textContent,text:element("#feedback").textContent,logged:logged.length};
   }
   const broken=await open(async()=>({ok:true,status:200,json:async()=>({revision:1})}));
   assert.equal(broken.label,"Chyba aplikace");
@@ -1140,6 +1083,108 @@ env.STAFF_LOGIN_ENABLED="yes";
 }
 
 {
+  // Every tab of both roles. Whatever people write must stay text, "bad" would otherwise become an element.
+  fixtureNow=Date.parse("2027-01-15T12:00:00Z");
+  const bad='<i id="x">', safe="&lt;i id=&quot;x&quot;&gt;";
+  const person=(id,more)=>({id,name:id.toUpperCase()+" "+bad,email:bad+"@example.invalid",active:true,role:"worker",group:"girls",...more});
+  const at=(id,day,more)=>({id,day,start:480,end:780,status:"confirmed",worker:"a",duty:"packing",...more});
+  const time={start:480,end:780};
+  const state={...bounds,revision:1,account:"boss",invite:"token",closed:{},
+    members:[person("boss",{role:"manager"}),person("a"),person("b"),person("c",{active:false})],
+    registrations:[{id:"r",name:bad,email:bad}], availability:[{id:"want",worker:"b",day:"2027-01-20",...time}], offerRequests:[],
+    shifts:[at("leaving","2027-01-18",{pending:"q"}),at("gap","2027-01-20",{status:"open",worker:undefined,absent:"a",note:bad}),
+      at("missing","2027-01-04"),at("recorded","2027-01-05",{actual:{start:480,end:790},reported:time,actualReason:bad}),
+      at("approved","2027-01-06",{worker:"b",actual:time,reported:time,approved:true}),at("planned","2027-01-21",{worker:"b"})],
+    replacements:{gap:["want"]},
+    requests:[{id:"q",shift:"leaving",worker:"a",day:"2027-01-18",...time,reason:bad,requested:1,urgent:true,status:"pending"},
+      {id:"old",shift:"gone",worker:"b",day:"2027-01-07",...time,reason:bad,requested:1,decided:2,status:"approved"}],
+    outcomes:[{id:"o",worker:"b",day:"2027-01-05",...time,kind:"managerCanceled",reason:bad}],
+    capacity:{week:Array(7).fill([2,2]),days:{},closedDays:{}},
+    reports:{"2027-01":{rows:[{name:bad,worked:600,approved:300}],issues:[{id:"leaving",issue:"Žádost o zrušení"},
+      {id:"missing",issue:"Chybí docházka"},{id:"planned",issue:"Chybí docházka"},{id:"recorded",issue:"Čeká na schválení"}]}},
+    monthLog:[{month:"2027-01",at:1,action:"reopenMonth",reason:bad}]
+  };
+  const show=async(search,data=state)=>{
+    const {view}=await openPage(search,data);
+    assert.ok(!view.innerHTML.includes(bad),search);
+    assert.ok(view.innerHTML.includes(safe),search);
+    return view.innerHTML;
+  };
+  const current=html=>html.match(/data-tab="(\w+)" aria-current="page"/)[1];
+
+  // The overview gathers everything to be dealt with and the tab says how much it is.
+  const overview=await show("?pohled=vedouci");
+  assert.equal(current(overview),"prehled");
+  assert.match(overview,/title="Čeká na vyřízení">6</);
+  for(const title of ["Žádosti o zrušení","Volné směny a náhrady","Směny k potvrzení","Žádosti o registraci","Docházka ke schválení","Chybí docházka"])
+    assert.match(overview,new RegExp(`<h2>.*?${title}<span class="count">1<`),title);
+  assert.match(overview,/data-action="approveHours" data-id="recorded" aria-label="Schválit 5,17 h"/);
+  const quiet={...state,registrations:[],availability:[],shifts:[],requests:[]};
+  assert.match((await openPage("?pohled=vedouci",quiet)).view.innerHTML,/Všechno je vyřízené/);
+
+  // An unknown part opens the first tab, the e-mail about a cancellation opens the calendar.
+  assert.equal(current(await show("?pohled=vedouci&cast=nic")),"prehled");
+  assert.equal(current(await show("?pohled=vedouci&vypadek=leaving&den=2027-01-18")),"kalendar");
+  // The weeks which are over show only numbers in the running month, the others have names as well.
+  const calendar=await show("?pohled=vedouci&cast=kalendar&den=2027-01-05");
+  const cell=day=>calendar.match(new RegExp(`data-day="${day}" aria-pressed.*?</button>`,"s"))[0];
+  assert.doesNotMatch(cell("2027-01-04"),/day-people/);
+  assert.match(cell("2027-01-18"),/1 z 4 na balení, Chybí 3, 1 žádost o zrušení.*day-people/s);
+  for(const text of ["Kapacita na týden","Kapacita dne","Přidat volnou směnu","Zavřít den pro nové směny","Ukončené směny \\(1\\)","Znovu poslat e-mail"]) assert.match(calendar,new RegExp(text));
+
+  const closing=await show("?pohled=vedouci&cast=hodiny");
+  assert.match(closing,/zbývá vyřešit <span class="count">4<.*Chybí docházka<span class="count">1<.*Směna ještě neproběhla<span class="count">1<.*Stáhnout Excel.*data-action="closeMonth" disabled>/s);
+  const locked=await show("?pohled=vedouci&cast=hodiny",{...state,closed:{"2027-01":{version:2}},reports:{"2027-01":{rows:[],issues:[]}}});
+  assert.match(locked,/Uzavřeno · revize 2.*Důvod opětovného otevření/s);
+  assert.doesNotMatch(locked,/data-action="closeMonth"/);
+  const people=await show("?pohled=vedouci&cast=lide");
+  for(const text of ["Registrační odkaz","Vyzkoušet registraci a schválení","Přidat člověka ručně","Archiv \\(1\\)","Historie žádostí o zrušení \\(1\\)","Interní sazba"]) assert.match(people,new RegExp(text));
+
+  // Nothing that hurts happens without a question.
+  const sent=[], asked=[];
+  let agree=false;
+  const {run,element}=await openPage("?pohled=vedouci",async(_,opts)=>{
+    if(opts.method) sent.push(JSON.parse(opts.body).action);
+    return {ok:true,status:200,json:async()=>state};
+  },{confirm:text=>{asked.push(text);return agree}});
+  const risky=[["remove","gap"],["noShow","missing"],["clearActual","recorded"],["reopenHours","approved"],["grantCancellation","leaving"],
+    ["denyCancellation","leaving"],["approveRegistration","r"],["rejectRegistration","r"],["rotateInvite",""],["deleteMember","c"],["closeMonth",""],["toggleDayClosed",""]];
+  const tryAll=async()=>{
+    for(const [action,id] of risky) {
+      await run(`run("${action}","${id}")`);
+      await new Promise(resolve=>setImmediate(resolve));
+    }
+  };
+  await tryAll();
+  assert.deepEqual([sent.length,asked.length],[0,risky.length]);
+  agree=true;
+  await tryAll();
+  assert.deepEqual(sent,risky.map(([action])=>action==="toggleDayClosed"?"setDayClosed":action));
+  // Someone with a shift ahead cannot be archived.
+  await run('run("archive","a")');
+  assert.equal(sent.length,risky.length);
+  assert.match(element("#feedback").textContent,/Před archivací vyřeš budoucí potvrzené směny \(1\)/);
+
+  const mine={...bounds,revision:1,closed:{},availability:[{id:"w",day:"2027-01-25",start:540,end:840}],offerRequests:[],ownOutcomes:[{day:"2027-01-19",...time,reason:bad,kind:"managerCanceled"}],
+    shifts:[at("missing","2027-01-04",{actual:time,reported:{start:480,end:790},actualReason:bad}),at("late","2027-01-05"),at("next","2027-01-18"),at("offer","2027-01-26",{status:"open",canRequest:true})],
+    crew:{"2027-01-18":{people:[{name:bad,duties:["labels"]}],packing:1,limit:4},"2027-01-26":{people:[],packing:0,limit:4}}};
+  const first=await show("?pohled=brigadnik",mine);
+  assert.equal(current(first),"smeny");
+  assert.match(first,/title="Chybí docházka">1</);
+  assert.match(first,/Zapiš docházku.*Nejbližší směna.*za 3 dny.*Čeká na vedoucího.*Zrušené směny/s);
+  assert.equal(current(await show("?pohled=brigadnik&cast=hodiny",mine)),"hodiny");
+  // Usual times fill in the days without typing, the most frequent comes first.
+  const adding=await openPage("?pohled=brigadnik&cast=pridat&den=2027-01-26",mine);
+  assert.match(adding.view.innerHTML,/data-action="requestOffer" data-id="offer"/);
+  adding.tap({pick:"2027-01-26"});
+  adding.run('tab="cas";draw()');
+  assert.equal(adding.run("usualTimes().join()"),"08:00–13:00,09:00–14:00");
+  adding.run('takeUsualTime("09:00–14:00");draw()');
+  assert.match(adding.view.innerHTML,/09:00–14:00<\/strong>.*class="primary send" >.*Odeslat 1 žádost</s);
+  console.log("Tabs of both roles, everything to decide in one place, questions before risky actions and escaped texts OK");
+}
+
+{
   // The next year needs no change of the code.
   // It opens in December, Prague time.
   for(const [now,last] of [["2027-01-01T12:00:00Z","2027-12-31"],["2027-11-30T22:59:00Z","2027-12-31"],["2027-11-30T23:00:00Z","2028-12-31"]]) {
@@ -1169,22 +1214,16 @@ env.STAFF_LOGIN_ENABLED="yes";
   const file=await call({revision:closed.revision,action:"exportHours",month:"2028-01"},manager);
   assert.match(file.headers.get("content-disposition"),/YourGames_Leden_2028/);
   assert.match(Buffer.from(await file.arrayBuffer()).toString(),/Leden 2028/);
-  const show=async(search,state)=>{
-    const view={classList:{toggle(){}},addEventListener(){}};
-    const context=vm.createContext({document:{querySelector:()=>view,addEventListener(){}},history:{replaceState(){}},location:{search},
-      URLSearchParams,AbortSignal,Date,window:{addEventListener(){}},setInterval(){},fetch:async()=>({ok:true,json:async()=>state})});
-    vm.runInContext(assets["app.js"],context);
-    await new Promise(resolve=>setImmediate(resolve));
-    return view.innerHTML;
-  };
-  const january=await show("?pohled=vedouci&den="+day,closed);
-  assert.match(january,/<h1>Leden 2028<\/h1>/);
-  assert.match(january,/data-month="2027-12" aria-pressed="false">2027</);
-  assert.match(january,/data-month="2028-01" aria-pressed="true">2028</);
+  const show=async(search,state)=>(await openPage(search,state)).view.innerHTML;
+  const january=await show("?pohled=vedouci&cast=hodiny&den="+day,closed);
+  assert.match(january,/<option value="2028-01" selected>Leden 2028</);
+  assert.match(january,/data-month="2027-12" aria-label="Předchozí měsíc"/);
+  assert.match(january,/data-month="2028-02" aria-label="Další měsíc"/);
+  assert.match(january,/Uzavřeno · revize 1/);
   // Yearly hours start again in January.
   assert.match(january,/5 h \/ 300 h/);
-  assert.match(await show("?pohled=vedouci",closed),/<h1>Prosinec 2027<\/h1>/);
-  assert.match(await show("?pohled=vedouci&den=2031-05-05",closed),/<h1>Prosinec 2028<\/h1>/);
+  assert.match(await show("?pohled=vedouci&cast=kalendar",closed),/<option value="2027-12" selected>/);
+  assert.match(await show("?pohled=vedouci&cast=kalendar&den=2031-05-05",closed),/<option value="2028-12" selected>/);
   console.log("Planning, closing and export continue in the next year OK");
 }
 
