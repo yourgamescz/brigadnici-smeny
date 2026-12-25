@@ -188,11 +188,11 @@ for (const mode of ["vedouci","brigadnik"]) {
     assert.match(cell("2027-01-15"),/moje směna, 08:00–13:00".*>8–13</s);
     assert.doesNotMatch(cell("2027-01-20"),/slot/);
     tap({pick:"2027-01-15"});
-    assert.match(view.innerHTML,/Balení <strong>2\/4<\/strong>.*Na směně <span class="count">2</s);
-    assert.match(view.innerHTML,/Test A/);
+    assert.match(view.innerHTML,/Balení <strong>2\/4<\/strong>.*2 volná místa.*<li class="ok">Ty<\/li><li >Test A</s);
     assert.equal(run("draft.size"),0);
     tap({pick:"2027-01-18"});
-    assert.match(view.innerHTML,/Test B/);
+    // Everyone is listed under what they do, also open places are counted there.
+    assert.match(view.innerHTML,/Balení <strong>0\/4<\/strong>.*4 volná místa.*Štítky <strong>0<\/strong>.*2 volná místa.*Vratky <strong>1<\/strong>.*Test B/s);
     assert.doesNotMatch(view.innerHTML,/Test A/);
     assert.match(view.innerHTML,/Vybráno: 1 den.*Vybrat čas/s);
     tap({pick:"2027-01-18"});
@@ -272,11 +272,14 @@ console.log("29 days across two months, one digest, invalid batches fully reject
     month="2027-01";internalCounters({id:"fixture-a",hourlyRate:170}).monthAlert`),true);
   assert.equal(run(`internalCounters({id:"fixture-a"}).monthAlert`),true);
   assert.equal(run(`internalCounters({id:"fixture-a"}).yearAlert`),false);
-  const dayGroups=run(`selectedDay="2027-01-05";groupedDayShifts([
+  // The numbers for packing are above its people. The heading is there only when applicants come between them.
+  run(`selectedDay="2027-01-05";globalThis.grouped=[
     {id:"packing-shift",day:selectedDay,status:"confirmed",worker:"fixture-a",start:480,end:750},
     {id:"labels-shift",day:selectedDay,status:"confirmed",worker:"fixture-b",start:480,end:750,duty:"labels"}
-  ])`);
-  assert.match(dayGroups,/Balení<\/span><span class="count">1<.*Štítky<\/span><span class="count">1<.*Vratky<\/span> 0</s);
+  ]`);
+  const dayGroups=run('groupedDayShifts(grouped,"")');
+  assert.match(dayGroups,/^<article id="shift-packing-shift">.*Štítky<\/span><span class="count">1<.*Vratky<\/span> 0</s);
+  assert.match(run('groupedDayShifts(grouped,"Zájemci")'),/^<h3>.*?Balení<\/span><span class="count">1</s);
   for(const id of ["packing","labels"]) assert.ok(dayGroups.includes(`<details class="line " data-keep="shift-${id}-shift"`));
   run("state=original");
   await write(desktop,"approve",{entries:input});
@@ -532,7 +535,8 @@ assert.ok(waiting.pending);
 console.log("Absence mail, note privacy, full coverage, permissions, stale revision, assignment and offline save OK");
 {
  // The replacement can be confirmed in the overview and in the calendar.
- for(const [part,pattern] of [["prehled",/Nemůže přijít.*1 zájemce.*Potvrdit náhradu/s],["kalendar",/Výpadek · 1 zájemce.*Potvrdit náhradu/s]]) {
+ // The same words in the overview and in the calendar.
+ for(const [part,pattern] of [["prehled",/Nemůže přijít.*1 zájemce.*Potvrdit náhradu/s],["kalendar",/manager-detail.*Nemůže přijít.*1 zájemce.*Potvrdit náhradu/s]]) {
   const {view}=await openPage(`?pohled=vedouci&cast=${part}&den=${target.day}`,ready);
   assert.match(view.innerHTML,pattern);
   assert.ok(view.innerHTML.includes('data-slot="'+full.id+'"'));
@@ -1117,7 +1121,7 @@ env.STAFF_LOGIN_ENABLED="yes";
   assert.equal(current(overview),"prehled");
   assert.match(overview,/title="Čeká na vyřízení">6</);
   for(const title of ["Žádosti o zrušení","Volné směny a náhrady","Směny k potvrzení","Žádosti o registraci","Docházka ke schválení","Chybí docházka"])
-    assert.match(overview,new RegExp(`<h2>.*?${title}<span class="count">1<`),title);
+    assert.match(overview,new RegExp(`<h2>.*?${title}<span class="todo">1<`),title);
   assert.match(overview,/data-action="approveHours" data-id="recorded" aria-label="Schválit 5,17 h"/);
   const quiet={...state,registrations:[],availability:[],shifts:[],requests:[]};
   assert.match((await openPage("?pohled=vedouci",quiet)).view.innerHTML,/Všechno je vyřízené/);
@@ -1132,8 +1136,17 @@ env.STAFF_LOGIN_ENABLED="yes";
   assert.match(cell("2027-01-18"),/1 z 4 na balení, Chybí 3, 1 žádost o zrušení.*day-people/s);
   for(const text of ["Kapacita na týden","Kapacita dne","Přidat volnou směnu","Zavřít den pro nové směny","Ukončené směny \\(1\\)","Znovu poslat e-mail"]) assert.match(calendar,new RegExp(text));
 
+  // Only an exception is written next to a shift, one which is simply confirmed has no status.
+  for(const [day,text] of [["2027-01-04","Chybí docházka"],["2027-01-05","Ke schválení"],["2027-01-06","Schváleno"],["2027-01-18","Žádost o zrušení"],["2027-01-21",undefined]])
+    assert.equal((await show("?pohled=vedouci&cast=kalendar&den="+day)).split("manager-detail")[1].match(/class="status .*?<\/svg>([^<]+)/s)?.[1],text,day);
+  // A day counts only applicants who can still be confirmed, those who meanwhile have another shift are left out.
+  const applied=async replacements=>(await show("?pohled=vedouci&cast=kalendar&den=2027-01-20",{...state,replacements,
+    offerRequests:[{id:"offer",shift:"gap",worker:"b",day:"2027-01-20",...time,duty:"packing",status:"pending"}]})).match(/data-day="2027-01-20" aria-pressed.*?aria-label="[^"]*?, (\d+ zájemc?[a-z]+)/s)[1];
+  assert.equal(await applied({gap:["want"]}),"1 zájemce");
+  assert.equal(await applied({gap:["want","offer"]}),"2 zájemci");
+
   const closing=await show("?pohled=vedouci&cast=hodiny");
-  assert.match(closing,/zbývá vyřešit <span class="count">4<.*Chybí docházka<span class="count">1<.*Směna ještě neproběhla<span class="count">1<.*Stáhnout Excel.*data-action="closeMonth" disabled>/s);
+  assert.match(closing,/zbývá vyřešit <strong>4<.*Chybí docházka<span class="count">1<.*Směna ještě neproběhla<span class="count">1<.*Stáhnout Excel.*data-action="closeMonth" disabled>/s);
   const locked=await show("?pohled=vedouci&cast=hodiny",{...state,closed:{"2027-01":{version:2}},reports:{"2027-01":{rows:[],issues:[]}}});
   assert.match(locked,/Uzavřeno · revize 2.*Důvod opětovného otevření/s);
   assert.doesNotMatch(locked,/data-action="closeMonth"/);
@@ -1173,6 +1186,16 @@ env.STAFF_LOGIN_ENABLED="yes";
   assert.match(first,/title="Chybí docházka">1</);
   assert.match(first,/Zapiš docházku.*Nejbližší směna.*za 3 dny.*Čeká na vedoucího.*Zrušené směny/s);
   assert.equal(current(await show("?pohled=brigadnik&cast=hodiny",mine)),"hodiny");
+  // Confirmed shifts have no status under a heading which says it already, a request to cancel does.
+  const coming=await show("?pohled=brigadnik",{...mine,shifts:[...mine.shifts,at("later","2027-01-21"),at("leaving","2027-01-22",{pending:"q"})]});
+  const later=coming.match(/Další potvrzené směny<span class="count">2<.*?<\/section>/s)[0];
+  assert.deepEqual([...later.matchAll(/class="status .*?<\/svg>([^<]+)/gs)].map(found=>found[1]),["Čeká na zrušení"]);
+  // A shift cannot be added to a day which is over, not even to one with an own shift.
+  const over=await openPage("?pohled=brigadnik&cast=pridat",{...mine,crew:{...mine.crew,"2027-01-04":{people:[{name:"Ty",duties:["packing"]}],packing:1,limit:4}}});
+  for(const [day,offers] of [["2027-01-04",false],["2027-01-18",true]]) {
+    over.tap({pick:day});
+    assert.equal(over.view.innerHTML.includes(`data-action="toggleDraftDay" data-id="${day}"`),offers,day);
+  }
   // Usual times fill in the days without typing, the most frequent comes first.
   const adding=await openPage("?pohled=brigadnik&cast=pridat&den=2027-01-26",mine);
   assert.match(adding.view.innerHTML,/data-action="requestOffer" data-id="offer"/);

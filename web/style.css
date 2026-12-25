@@ -56,6 +56,10 @@ small{font-size:.875rem}
 a{color:var(--accent);font-weight:600;text-underline-offset:4px}
 a.quiet{font-weight:400}
 .hint{font-size:.9rem;color:var(--muted)}
+/* A number next to a heading. What has to be done is counted in a slanted label. */
+.count{margin-left:8px;color:var(--muted);font-weight:400;white-space:nowrap}
+.todo{display:inline-block;margin-left:10px;padding:0 10px;background:rgb(255 255 255/.12);clip-path:var(--slant);font-size:.82rem;font-weight:600;line-height:22px;vertical-align:.08em}
+:where(.urgent,.tabs) .todo{background:var(--amber);color:var(--page)}
 .ok{color:var(--accent)}
 .warn{color:var(--amber)}
 .wait{color:var(--blue)}
@@ -63,8 +67,7 @@ a.quiet{font-weight:400}
 .quiet{color:var(--muted)}
 p>small{display:block;color:var(--muted)}
 .status{display:inline-block;font-size:.875rem;font-weight:600;line-height:1.3}
-.icon{width:1.2em;height:1.2em;margin-right:.4em;vertical-align:-.24em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.count{display:inline-block;margin-left:10px;padding:0 10px;background:rgb(255 255 255/.12);clip-path:var(--slant);color:var(--text);font-size:.82rem;font-weight:600;line-height:22px;vertical-align:.08em;white-space:nowrap}
+.icon{width:1.2em;height:1.2em;margin:0 .4em 0 -.12em;vertical-align:-.24em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .date,.hours,.capacity,.line-time,.line-text strong,table,dd{font-variant-numeric:tabular-nums}
 
 /* Controls */
@@ -78,7 +81,7 @@ button:hover{background:var(--hover)}
 .primary{background:var(--accent);color:var(--on-accent)}
 .primary:hover{background:var(--accent-hover)}
 .danger{border:2px solid var(--red-line);background:none;color:var(--red)}
-.plain,.plain:hover{padding-inline:0;background:none}
+.plain,.plain:hover{padding-inline:0;border-inline-width:0;background:none}
 .plain{color:var(--muted)}
 .plain:hover{color:var(--text)}
 .plain.bad{color:var(--red)}
@@ -93,7 +96,11 @@ form{margin:0}
 .fields>:is(.whole,button){grid-column:1/-1}
 .actions,.split,.facts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
 .actions{gap:8px}
+.actions+.hint{margin-top:12px}
 .split{justify-content:space-between}
+/* A button next to a heading must not push it down. */
+.split>.plain{margin-block:-12px}
+.onward .icon{margin:0 -.35em 0 .1em}
 .actions .plain{margin-left:-8px;padding-inline:8px}
 summary{font-weight:600;list-style:none}
 summary::-webkit-details-marker{display:none}
@@ -110,7 +117,9 @@ summary::-webkit-details-marker{display:none}
 i.on{color:var(--accent)}
 i.free{color:rgb(255 255 255/.17)}
 i.over{color:var(--text)}
-.name::before{content:"";display:inline-block;width:5px;height:.75em;margin-right:7px;background:var(--group,var(--faint));transform:skewX(-22deg)}
+/* A long name continues under its beginning, not under the mark. */
+.name{display:inline-flex;align-items:baseline}
+.name::before{content:"";flex:none;width:5px;height:.75em;margin-right:7px;background:var(--group,var(--faint));transform:skewX(-22deg)}
 .girls{--group:var(--girls)}
 .boys{--group:var(--boys)}
 
@@ -145,7 +154,7 @@ i.over{color:var(--text)}
 .tabs [aria-current]::after{content:"";position:absolute;left:14px;right:14px;bottom:0;height:4px;background:var(--accent);transform:skewX(-35deg)}
 .tabs .icon{width:21px;height:21px;margin:0}
 .tabs [aria-current] .icon{color:var(--accent)}
-.tabs .count{margin:0;background:var(--amber);color:var(--page)}
+.tabs .todo{margin:0}
 
 /* Messages and questions */
 .toasts{position:fixed;z-index:12;top:calc(var(--bar) + 10px);left:0;right:0;display:grid;justify-items:center;gap:8px;padding:0 var(--gutter);pointer-events:none}
@@ -159,34 +168,39 @@ dialog button{background:var(--hover)}
 dialog button.primary{background:var(--accent)}
 dialog button.danger{background:none}
 dialog p{margin-bottom:20px;overflow-wrap:anywhere}
-dialog .actions{justify-content:flex-end}
+dialog .actions button{flex:1 1 auto}
 
 /* Pages and panels */
 .page-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;min-height:44px;margin-bottom:14px}
 .page-head h1{margin:0}
 h1{margin-bottom:14px}
-.panel{padding:18px 20px;border-radius:var(--radius-big);background:var(--surface)}
+.panel{--pad:20px;--pad-y:18px;padding:var(--pad-y) var(--pad);border-radius:var(--radius-big);background:var(--surface)}
 .panel>:last-child{margin-bottom:0}
 .panel>h2:first-child,.panel>.split:first-child{margin-bottom:10px}
 .split>h2{margin:0}
 .panel+.panel,.panel+.duo,.duo+.panel,.manager-layout+.panel{margin-top:var(--gap)}
-.panel>summary{font-size:1.05rem}
-.panel[open]>summary{margin-bottom:10px}
+/* The whole panel opens, not just its text. */
+.panel>summary{margin:calc(-1*var(--pad-y)) calc(-1*var(--pad));padding:var(--pad-y) var(--pad);font-size:1.05rem}
+.panel[open]>summary{margin-bottom:calc(10px - var(--pad-y))}
 .duo,.duo>div{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:var(--gap)}
 .duo .panel+.panel,.manager-layout .panel+.panel{margin-top:0}
 .duo.single{max-width:680px}
 .narrow{max-width:520px;margin:auto}
-.urgent{border:2px solid var(--amber-line);padding:16px 18px}
+:is(.urgent,.next-shift){--pad:18px;--pad-y:16px;border:2px solid var(--accent)}
+.urgent{border-color:var(--amber-line)}
 .urgent h2 .icon{color:var(--amber)}
-.empty-state{padding:36px 20px;text-align:center}
+.empty-state{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:18px;padding-block:24px}
+.empty-state img{grid-row:span 4}
 .empty-state p{color:var(--muted)}
-.empty-state button{margin-top:8px}
-.loading{padding:28vh 0;text-align:center;color:var(--muted);animation:late .3s .4s both}
+.empty-state button{justify-self:start;margin-top:6px}
+.loading{color:var(--muted);animation:late .3s .4s both}
 @keyframes late{from{opacity:0}}
 
 /* One record on one line */
-.line{display:block;width:100%;border-top:1px solid var(--line);overflow-wrap:anywhere}
-button.line{min-height:0;padding:0;border-width:1px 0 0;border-radius:0;background:none;font-weight:400;text-align:left}
+.line{display:block;border-top:1px solid var(--line);overflow-wrap:anywhere}
+/* An open record stands apart from the others, so it is clear what belongs to it. */
+.line[open]{margin-inline:calc(-1*var(--pad));padding-inline:var(--pad);background:rgb(0 0 0/.17)}
+button.line{width:100%;min-height:0;padding:0;border-width:1px 0 0;border-radius:0;background:none;font-weight:400;text-align:left}
 button.line:hover{background:rgb(255 255 255/.03)}
 button.line>.line-main>.icon:last-child{margin:0;color:var(--faint)}
 .line>summary,.line-main{display:flex;align-items:center;gap:12px;min-height:60px;padding:9px 0;font-weight:400}
@@ -204,8 +218,10 @@ button.line>.line-main>.icon:last-child{margin:0;color:var(--faint)}
 .line-body>:last-child,.fold-body>:last-child{margin-bottom:0}
 .line-body>.fold{margin-bottom:0}
 .line-body>.fold:last-child{margin-bottom:-8px}
-.panel>.line:first-child{border-top:0}
-.panel>.line:last-child>.line-body{padding-bottom:0}
+.panel>.line:first-child{margin-top:-8px;border-top:0}
+/* The last open record reaches the bottom of its panel. */
+.panel>:is(.line[open]:last-child,.quick:last-child>.line[open]){margin-bottom:calc(-1*var(--pad-y));border-radius:0 0 var(--radius-big) var(--radius-big)}
+.panel>.line:not([open]):last-child>.line-body{padding-bottom:0}
 .wrap .line-main{flex-wrap:wrap}
 .wrap .line-text{flex-basis:180px}
 .unbroken{white-space:nowrap}
@@ -214,6 +230,9 @@ button.line>.line-main>.icon:last-child{margin:0;color:var(--faint)}
 .fold>summary .icon{margin-right:10px;color:var(--muted)}
 .fold-body{padding:2px 0 16px}
 .fold+button.plain{margin-top:4px}
+/* A button among the folds looks like one of them. */
+.fold-action,.fold-action:hover{display:flex;align-items:center;width:100%;min-height:46px;padding:0;border-width:1px 0 0;border-color:var(--line);border-radius:0;background:none;text-align:left}
+.fold-action .icon{margin-right:10px;color:var(--muted)}
 .more>summary{padding:12px 0;border-top:1px solid var(--line);color:var(--accent)}
 .more[open]>summary{display:none}
 /* The button next to a line stays in its place when the line opens. */
@@ -236,6 +255,8 @@ dd{margin:0;font-weight:600}
 .limits{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px 24px}
 .limits small{display:block;color:var(--muted)}
 .hours+.meter i,.limits .meter i{max-width:none}
+/* Worked hours are the green and the blue part of the bar together. */
+.key.both{background:linear-gradient(90deg,var(--accent) 50%,var(--blue) 50%)}
 .limits .meter,.limit .meter{margin-top:5px}
 .outcomes{grid-template-columns:repeat(3,auto 1fr)}
 
@@ -262,16 +283,17 @@ dd{margin:0;font-weight:600}
 .day-top{display:flex;align-items:baseline;justify-content:space-between;gap:4px}
 .capacity{font-size:.95rem;font-weight:600;white-space:nowrap}
 .capacity small{color:var(--muted);font-weight:400}
-.flag{font-weight:600}
+.flag{display:flex;font-weight:600}
+.flag .icon{flex:none;margin-top:.15em}
 .day-people{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
 .day-people .name{display:flex;align-items:center}
 .day-people .name>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.name::before{flex:none}
 .day-people .icon{flex:none;margin:0 0 0 .3em;color:var(--muted)}
 .day.off,.day.off:hover{background:none}
 .day.off{min-height:40px;color:var(--faint)}
 .day.off .day-top{flex-wrap:wrap;gap:0 4px}
 .day.off .capacity{font-size:.8rem;font-weight:400}
+.workweek :is(.off:nth-child(7n),.off:nth-child(7n+6)) .capacity{display:none}
 .day.past>:not(.day-top){opacity:.6}
 .day.past:not(.off){background:rgb(255 255 255/.03)}
 .day.past:not(.off):hover{background:var(--raised)}
@@ -284,7 +306,6 @@ dd{margin:0;font-weight:600}
 
 /* Worker */
 .worker-page:is(.view-cas,.view-hodiny){max-width:680px;margin-inline:auto}
-.next-shift{border:2px solid var(--accent)}
 .next-shift>*{margin-bottom:0}
 .next-shift h2{margin-top:6px;font-size:1.25rem}
 :is(.next-shift,.day-detail,.manager-detail) h2::first-letter{text-transform:uppercase}
@@ -293,15 +314,12 @@ dd{margin:0;font-weight:600}
 .crew{margin-bottom:12px}
 .crew .meter{margin-top:8px}
 .crew .meter i{max-width:none;height:10px}
-.crew p{margin:10px 0 0}
-.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 14px;margin:0;padding:0;list-style:none}
-.people li{display:flex;align-items:center;gap:10px;min-width:0;line-height:1.25}
-.people small{display:block;color:var(--muted)}
-.people .avatar{width:32px;height:32px;background:var(--raised);color:var(--muted);font-size:.8rem}
-.people .me{color:var(--accent)}
-.people .me .avatar{background:var(--accent);color:var(--on-accent)}
-.people .me .icon{width:18px;height:18px;margin:0}
+.crew .split:not(:first-child){margin-top:14px}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:4px 14px;margin:8px 0 0;padding:0;list-style:none;line-height:1.35;color:var(--muted)}
+.people .ok{font-weight:600;color:var(--accent)}
+.day-detail .line+.crew{padding-top:14px;border-top:1px solid var(--line)}
 .cancel-form>summary{width:max-content;padding:10px 0;color:var(--red)}
+.cancel-form:last-child:not([open]){margin-bottom:-8px}
 .cancel-form form{padding-top:4px}
 .cancel-form .hint{margin:8px 0 12px}
 .picker .day{align-items:center;gap:2px;min-height:66px;padding:5px 3px 7px;text-align:center}
@@ -368,6 +386,7 @@ dd{margin:0;font-weight:600}
 .cap-fields input{width:100%;min-width:0;padding-inline:4px;text-align:center}
 .cap-fields output{color:var(--accent);font-weight:600}
 .cap-head{font-size:.875rem;color:var(--muted)}
+.cap-fields+:is(button,.actions){margin-top:16px}
 .narrow-form{max-width:480px}
 .steps{margin:0;padding:0;list-style:none}
 .steps>li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:14px;padding:16px 0;border-top:1px solid var(--line)}
@@ -391,20 +410,23 @@ thead th{border:0;padding-block:0 8px;font-size:.82rem;font-weight:400;color:var
 :is(th,td):last-child{padding-right:0}
 tfoot :is(th,td){font-weight:600}
 .table-scroll table:not(.people-table) td:last-child{color:var(--accent);font-weight:600}
+.people-table .none{color:var(--faint)}
 .limit{min-width:170px;padding-left:18px;text-align:left}
 .limit>span:first-child{font-size:.85rem;white-space:nowrap}
 
 /* Sign-in */
-/* The gorilla looks over the edge of the panel. */
-.login{position:relative;margin-top:clamp(108px,17vh,170px);padding:30px 24px 24px}
-.login>img{position:absolute;left:50%;bottom:calc(100% - 18px);translate:-50% 0;width:124px;height:124px}
-.login h1{text-align:center}
+/* The gorilla looks over the edge of the panel, above the text. */
+.login{position:relative;margin-top:clamp(108px,17vh,170px)}
+.panel.login{--pad:26px;--pad-y:26px;padding-top:32px}
+.login>img{position:absolute;left:var(--pad);bottom:calc(100% - 18px);width:124px;height:124px}
 .login p{text-wrap:pretty}
-.login>.quiet{margin:0;font-size:.9rem;text-align:center}
+.login>.quiet{margin:0;font-size:.9rem}
 .login form+p{margin-top:16px}
-.login input[name=code]{height:60px;padding-left:.45em;font-size:1.7rem;font-weight:600;letter-spacing:.45em;text-align:center}
+.login form>p:first-child{margin-bottom:16px}
+.login form>:last-child{margin-bottom:0}
+.login input[name=code]{height:60px;font-size:1.7rem;font-weight:600;letter-spacing:.45em}
 /* Steps of the registration. Finished and current ones are green. */
-.stages{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:0 0 18px;padding:0;list-style:none;font-size:.85rem;color:var(--accent);text-align:center}
+.stages{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:0 0 18px;padding:0;list-style:none;font-size:.85rem;color:var(--accent)}
 .stages li::before{content:"";display:block;height:8px;margin-bottom:6px;border-radius:1px;background:currentColor;transform:skewX(-22deg)}
 .stages [aria-current]{font-weight:600}
 .stages .wait{color:var(--blue)}
@@ -412,12 +434,15 @@ tfoot :is(th,td){font-weight:600}
 .stages [aria-current]~li::before{background:var(--line)}
 .login label{margin-bottom:14px}
 .login button{width:100%}
-.login .actions button{width:auto}
+.login :is(.plain,.actions button){width:auto}
 .login button+*{margin-top:10px}
 .login #feedback{margin:14px 0 0;cursor:auto}
 #signed-in{margin-bottom:14px;padding:10px 14px;border:2px solid var(--accent);border-radius:var(--radius)}
 
-@media(min-width:601px){.short{display:none}}
+@media(min-width:601px){
+  .short{display:none}
+  .calendar:not(.picker)>span{padding-left:10px;text-align:left}
+}
 @media(min-width:901px){
   /* The tabs sit in the middle of the bar, a long name must not run into them. */
   body:has(.tabs) .who-name{max-width:min(280px,calc(50vw - 330px))}
@@ -425,13 +450,11 @@ tfoot :is(th,td){font-weight:600}
 @media(min-width:1000px){
   .duo:not(.single){grid-template-columns:repeat(2,minmax(0,1fr))}
   .duo.wide-left{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
-  .picker .day{min-height:82px}
+  .picker .day:not(.off){min-height:82px}
   .workweek{grid-template-columns:repeat(5,minmax(0,1fr)) repeat(2,minmax(0,.36fr))}
-  .workweek :is(.off:nth-child(7n),.off:nth-child(7n+6)) .capacity{display:none}
   /* The three steps of closing a month go side by side. */
   .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
-  .steps>li{align-content:start}
-  .steps>li:last-child{padding-bottom:16px}
+  .steps>li{align-content:start;padding-bottom:0}
 }
 @media(min-width:1080px){
   .manager-layout{grid-template-columns:minmax(0,1.75fr) minmax(360px,1fr)}
@@ -443,14 +466,15 @@ tfoot :is(th,td){font-weight:600}
   .tabs{top:auto;bottom:0;left:0;right:0;translate:none;height:calc(var(--tabs) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--surface);box-shadow:0 -6px 20px #0005}
   .tabs button{flex:1;flex-direction:column;justify-content:center;gap:2px;padding:0;font-size:.8rem}
   .tabs [aria-current]::after{top:0;bottom:auto;left:50%;right:auto;width:44px;height:3px;translate:-50% 0}
-  .tabs .count{position:absolute;top:5px;left:calc(50% + 9px);padding:0 8px;line-height:18px}
+  .tabs .todo{position:absolute;top:5px;left:calc(50% + 9px);padding:0 8px;line-height:18px}
   .selection{bottom:calc(var(--tabs) + 10px)}
 }
 @media(max-width:600px){
   :root{--gutter:12px;--bar:60px;--gap:12px}
   main{padding-top:16px}
-  .panel{padding:16px 14px}
-  .urgent{padding:14px 12px}
+  .panel{--pad:14px;--pad-y:16px}
+  .panel.login{--pad:18px;--pad-y:20px;padding-top:28px}
+  :is(.urgent,.next-shift){--pad:12px;--pad-y:14px}
   .brand{gap:8px}
   .brand img{width:48px;height:48px}
   .brand strong{font-size:1.15rem}
@@ -459,16 +483,19 @@ tfoot :is(th,td){font-weight:600}
   .calendar{gap:4px}
   .day{gap:4px;padding:5px 4px}
   .day-top{flex-direction:column;align-items:center;gap:0}
-  .day:not(.picker .day) .flag{text-align:center}
+  .flag{justify-content:center}
   .day.today b{margin:0}
   .hours:has(>:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
   .line>summary,.line-main{gap:10px}
   /* The arrows must not move when the button for today appears. */
-  .view-kalendar .page-head{display:grid;grid-template-columns:1fr auto;gap:8px}
-  .view-kalendar .page-head h1{line-height:44px}
   .view-kalendar .page-head .actions{display:contents}
-  .view-kalendar .month-switch{grid-column:1/-1}
+  .view-kalendar .page-head .actions>button{order:1;flex-basis:100%}
+  /* The month fits next to the heading on most phones, otherwise it takes the whole next line. */
+  .page-head{column-gap:10px}
+  .page-head .month-switch{flex:1 1 auto}
   .page-head .month-switch label{min-width:0;flex:1}
+  .page-head .month-switch label .icon{left:-4px;width:13px}
+  .page-head .month-switch select{padding-inline:10px;font-size:1rem}
   .date{width:46px}
   .quick>.line>summary{padding-right:112px}
   .people-table,.people-table tbody{display:block}

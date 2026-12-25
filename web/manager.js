@@ -60,8 +60,9 @@ function dayCell(day,names=true) {
   const today=pragueTime().day, past=day<today;
   const list=state.shifts.filter(onDay(day)), c=coverage(day,list);
   const missing=past?0:Math.max(0,c.goal-c.count);
-  const waiting=pendingAvailability().filter(onDay(day)).length+
-    (state.offerRequests||[]).filter(r=>r.day===day&&r.status==="pending"&&!archivedWorker(r.worker)).length;
+  // Only those who can still be confirmed, the same people as in the detail of the day.
+  const eligible=new Set(list.flatMap(s=>state.replacements?.[s.id]||[]));
+  const waiting=pendingAvailability().filter(onDay(day)).length+(state.offerRequests||[]).filter(r=>eligible.has(r.id)).length;
   const leaving=(state.requests||[]).filter(r=>r.day===day&&r.status==="pending"&&!archivedWorker(r.worker)).length;
   const open=list.filter(s=>s.status==="open").length;
   const lacking=!past&&c.imbalance?["girls","boys"].map((group,index)=>[group,c.pair[index]-c.groups[group]]).filter(([,size])=>size>0):[];
@@ -83,7 +84,7 @@ function dayCell(day,names=true) {
     ${names?`<span class="day-people wide">${dayPeople(list)}</span>`:""}</button>`;
 }
 const calendarLegend = () => `<div class="legend"><span>${places(2,3)}obsazená a volná místa na balení</span><span>${places(1,0)}nad plán</span><span><b>+1</b> navíc na štítky nebo vratky</span>
-  <span class="name girls">Holky</span><span class="name boys">Kluci</span><span class="name">Bez zařazení</span></div>`;
+  <span class="name girls wide">Holky</span><span class="name boys wide">Kluci</span><span class="name wide">Bez zařazení</span></div>`;
 
 /* Things to decide, the same in the overview and in the calendar */
 
@@ -209,10 +210,13 @@ function leavingLine(r) {
   return line({id:"leaving-"+r.id,day:r.day,title:nameTag(memberOf(r.worker)),text:`${range(r)} · ${dutyTag(shift.duty)}`,
     side:r.urgent?status("warn","alert","Urgentní"):"",open:Boolean(r.urgent),body:cancellation(shift)+seeDay(shift)});
 }
-function gapLine(shift) {
+function interest(shift) {
   const eligible=state.replacements?.[shift.id]?.length||0;
+  return `<span class="${eligible?"ok":"warn"}">${eligible?plural(eligible,"zájemce","zájemci","zájemců"):"nikdo"}</span>`;
+}
+function gapLine(shift) {
   return line({id:"gap-"+shift.id,day:shift.day,title:shift.absent?nameTag(memberOf(shift.absent)):"Volná směna",text:`${shift.absent?"Nemůže přijít · ":""}${unbroken(range(shift))} · ${dutyTag(shift.duty)}`,
-    side:`<span class="${eligible?"ok":"warn"}">${eligible?plural(eligible,"zájemce","zájemci","zájemců"):"nikdo"}</span>`,
+    side:interest(shift),
     body:`${coverPanel(shift)}<div class="actions">${seeDay(shift)}${button("remove",shift.id,icon("remove")+"Zrušit volnou směnu","plain")}</div>`});
 }
 const reviewLine = ([worker,items]) => line({id:"review-"+worker,title:nameTag(memberOf(worker)),
@@ -220,9 +224,9 @@ const reviewLine = ([worker,items]) => line({id:"review-"+worker,title:nameTag(m
   side:`<span class="quiet">od ${shortDate(items[0].a.day)}</span>`,body:reviewForm(worker,items)});
 const unrecordedLine = shift => line({id:"unrecorded-"+shift.id,day:shift.day,title:nameTag(memberOf(shift.worker)),text:stamp(shift),
   body:attendanceEditor(shift)+seeDay(shift)});
-// The hours can be approved straight away, the details are one tap further.
+// The hours can be approved straight away, the details are one tap further. Only a difference from the plan is written.
 const recordedLine = shift => `<div class="quick">${line({id:"recorded-"+shift.id,day:shift.day,title:nameTag(memberOf(shift.worker)),
-  text:`${range(shift.actual)} · <span class="unbroken ${range(shift.actual)===range(shift)?"":"warn"}">${difference(shift)}</span>`,
+  text:range(shift.actual)+(range(shift.actual)===range(shift)?"":` · <span class="unbroken warn">${difference(shift)}</span>`),
   body:`${attendance(shift)}${fold("edit-hours-"+shift.id,"pencil","Upravit docházku",attendanceEditor(shift))}${seeDay(shift)}`})}
   <button type="button" data-action="approveHours" data-id="${shift.id}" aria-label="Schválit ${lasts(shift.actual)}">${icon("check")}<span class="wide">Schválit&nbsp;</span>${lasts(shift.actual)}</button></div>`;
 function weekAhead() {
@@ -239,13 +243,13 @@ function overviewPage() {
   return `${pageHead("Přehled",`<span class="quiet">${dateLabel(pragueTime().day)}</span>`)}
     ${weekAhead()}
     ${waiting?duo([
-      section(warning+"Žádosti o zrušení",q.leaving.map(leavingLine),{style:"urgent"}),
-      section(warning+"Volné směny a náhrady",q.gaps.map(gapLine),{style:"urgent"}),
-      reviews?`<section class="panel"><h2>Směny k potvrzení${count(reviews)}</h2>${shorter("reviews",q.reviews.map(reviewLine),8)}</section>`:"",
-      section("Žádosti o registraci",q.registrations.map(registrationLine))
+      section(warning+"Žádosti o zrušení",q.leaving.map(leavingLine),{style:"urgent",waiting:true}),
+      section(warning+"Volné směny a náhrady",q.gaps.map(gapLine),{style:"urgent",waiting:true}),
+      reviews?`<section class="panel"><h2>Směny k potvrzení${todo(reviews)}</h2>${shorter("reviews",q.reviews.map(reviewLine),8)}</section>`:"",
+      section("Žádosti o registraci",q.registrations.map(registrationLine),{waiting:true})
     ],[
-      section("Docházka ke schválení",q.recorded.map(recordedLine),{key:"recorded"}),
-      section("Chybí docházka",q.unrecorded.map(unrecordedLine),{key:"unrecorded"})
+      section("Docházka ke schválení",q.recorded.map(recordedLine),{key:"recorded",waiting:true}),
+      section("Chybí docházka",q.unrecorded.map(unrecordedLine),{key:"unrecorded",waiting:true})
     ]):emptyState("Všechno je vyřízené","Až někdo požádá o směnu nebo zapíše docházku, objeví se to tady.")}`;
 }
 
@@ -263,10 +267,13 @@ function weekPanel() {
     <button class="primary">Uložit týdenní kapacitu</button></form></details>`;
 }
 function dayFacts(c) {
-  const group=(key,label,plan)=>c.groups[key]||plan?`<span class="name ${key}">${label} ${c.groups[key]}/${plan}</span>`:"";
+  const group=(key,label,index)=>{
+    const plan=c.closedDay?0:c.pair[index];
+    return c.groups[key]||plan?`<span class="name ${key}">${label} ${c.groups[key]}/${plan}</span>`:"";
+  };
   return `<div class="split"><span>${icon("packing")}Balení <strong>${c.count}/${c.goal}</strong></span><span class="${{full:"ok",closed:"quiet"}[c.status]||"warn"}">${c.caption}</span></div>
     ${c.goal||c.count?places(c.count,c.goal):""}
-    <p class="facts">${group("girls","Holky",c.pair[0])}${group("boys","Kluci",c.pair[1])}${c.unassigned?`<span class="name">Bez zařazení ${c.unassigned}</span>`:""}
+    <p class="facts">${group("girls","Holky",0)}${group("boys","Kluci",1)}${c.unassigned?`<span class="name">Bez zařazení ${c.unassigned}</span>`:""}
       ${c.extra?`<span>+${c.extra} na štítky nebo vratky</span>`:""}</p>
     ${c.imbalance?`<p class="warn">${icon("alert")}Obsazeno, ale chybí ${c.imbalance}</p>`:""}`;
 }
@@ -276,7 +283,7 @@ function daySettings(c) {
     ${c.closedDay?"":fold("open-"+selectedDay,"plus","Přidat volnou směnu",timeForm("shift","Přidat volnou směnu"))}
     ${c.closedDay?"":fold("capacity-"+selectedDay,"people",`Kapacita dne${c.custom?" · upravená":""}`,`<form data-action="dayCapacity">${capHeader}${capacityFields("Tento den",c.pair)}
       <div class="actions"><button class="primary">Uložit jen pro tento den</button>${c.custom?button("resetCapacity","","Vrátit týdenní plán"):""}</div></form>`)}
-    ${button("toggleDayClosed","",icon("lock")+(c.closedDay?"Znovu otevřít den":"Zavřít den pro nové směny"),"plain")}`;
+    ${button("toggleDayClosed","",icon("lock")+(c.closedDay?"Znovu otevřít den":"Zavřít den pro nové směny"),"fold-action")}`;
 }
 function dayApplicants() {
   const applicants=pendingAvailability().filter(onDay(selectedDay)).sort(compare);
@@ -284,13 +291,13 @@ function dayApplicants() {
     ${applicants.map(a=>line({id:"apply-"+a.id,title:nameTag(memberOf(a.worker)),text:`${range(a)} · ${monthShifts(a)}`,
       side:'<span class="ok">Potvrdit</span>',body:timeForm("shift","Potvrdit směnu",a)})).join("")}`:"";
 }
-function shiftState(shift) {
-  if(shift.pending) return ["warn","alert","Žádost o zrušení"];
-  const eligible=state.replacements?.[shift.id]?.length||0;
-  if(shift.status==="open") return [eligible?"ok":"warn",shift.absent?"alert":"person",(shift.absent?"Výpadek · ":"")+(eligible?plural(eligible,"zájemce","zájemci","zájemců"):"zatím bez zájemce")];
-  if(shift.approved) return ["ok","check","Docházka schválena"];
-  if(shift.actual) return ["wait","waiting","Docházka ke schválení"];
-  return shiftOver(shift)?["warn","alert","Chybí docházka"]:["quiet","check","Potvrzeno"];
+// A shift which is simply confirmed needs no comment.
+function shiftNote(shift) {
+  if(shift.pending) return status("warn","alert","Žádost o zrušení");
+  if(shift.status==="open") return interest(shift);
+  if(shift.approved) return status("ok","check","Schváleno");
+  if(shift.actual) return status("wait","waiting","Ke schválení");
+  return shiftOver(shift)?status("warn","alert","Chybí docházka"):"";
 }
 function shiftEditor(shift) {
   if(shift.pending) return cancellation(shift);
@@ -318,23 +325,24 @@ function shiftEditor(shift) {
     ${history.length?fold("history-"+id,"history","Historie směny",history.map(text=>`<p>${text}</p>`).join("")):""}`;
 }
 function managerShiftRow(shift) {
-  const time=shift.actual||shift, person=memberOf(shift.worker||shift.absent);
-  return `<article id="shift-${shift.id}">${line({id:"shift-"+shift.id,title:shift.worker||person?nameTag(person):"Volná směna",text:status(...shiftState(shift)),
-    side:`<span class="line-time"><strong>${range(time)}</strong><small>${lasts(time)}</small></span>`,body:locked(shift.day)?"":shiftEditor(shift)})}</article>`;
+  const person=memberOf(shift.worker||shift.absent);
+  return `<article id="shift-${shift.id}">${line({id:"shift-"+shift.id,title:shift.worker||person?nameTag(person):"Volná směna",
+    text:(shift.absent?"Nemůže přijít · ":"")+unbroken(stamp(shift.actual||shift)),side:shiftNote(shift),body:locked(shift.day)?"":shiftEditor(shift)})}</article>`;
 }
-function groupedDayShifts(shifts) {
+// The numbers for packing are above, so its heading is needed only when something comes between them.
+function groupedDayShifts(shifts,applicants) {
   const records=shifts.filter(onDay(selectedDay)).sort(compare);
   const past=(state.outcomes||[]).filter(onDay(selectedDay));
   const used=Object.keys(duties).filter(duty=>records.some(shift=>dutyOf(shift)===duty)), unused=Object.keys(duties).filter(duty=>!used.includes(duty));
   return used.map(duty=>{
     const group=records.filter(shift=>dutyOf(shift)===duty);
-    return `<h3>${dutyTag(duty)}${count(group.filter(shift=>shift.status==="confirmed").length)}</h3>${group.map(managerShiftRow).join("")}`;
-  }).join("")+(unused.length?`<p class="facts">${unused.map(duty=>`<span>${dutyTag(duty)} 0</span>`).join("")}</p>`:"")+(past.length?fold("ended-"+selectedDay,"cross",`Ukončené směny (${past.length})`,past.map(row=>line({title:nameTag(memberOf(row.worker)),
+    return `${duty==="packing"&&!applicants?"":`<h3>${dutyTag(duty)}${count(group.filter(shift=>shift.status==="confirmed").length)}</h3>`}${group.map(managerShiftRow).join("")}`;
+  }).join("")+(used.length&&unused.length?`<p class="facts">${unused.map(duty=>`<span>${dutyTag(duty)} 0</span>`).join("")}</p>`:"")+(past.length?fold("ended-"+selectedDay,"cross",`Ukončené směny (${past.length})`,past.map(row=>line({title:nameTag(memberOf(row.worker)),
     text:`${range(row)} · ${row.kind==="noShow"?"Nedorazil":"Zrušil vedoucí"}${row.reason?" · "+escapeText(row.reason):""}`,
     side:row.reason?button("resendCancellation",row.id,icon("mail")+"Znovu poslat e-mail","plain"):"",style:"wrap"})).join("")):"");
 }
 function calendarPage() {
-  const today=pragueTime().day, {offset,days}=monthDays(month), c=coverage(selectedDay,state.shifts);
+  const today=pragueTime().day, {offset,days}=monthDays(month), c=coverage(selectedDay,state.shifts), applicants=locked()?"":dayApplicants();
   const planned=today>=state.firstDay&&today<=state.lastDay;
   const workweek=days.every((day,index)=>(offset+index)%7<5 || coverage(day,state.shifts).caption==="Bez plánu");
   // In the running month the weeks which are over show only numbers, so that this week is on the first screen.
@@ -342,9 +350,9 @@ function calendarPage() {
   const names=day=>month!==today.slice(0,7) || day>=monday;
   return `${pageHead("Kalendář",`<div class="actions">${planned&&month!==today.slice(0,7)?`<button type="button" data-day="${today}">Dnes</button>`:""}${monthSwitch(planMonths(),month,"month")}</div>`)}
     <div class="manager-layout"><section class="panel manager-calendar"><div class="calendar ${workweek?"workweek":""}">${dayNames}${"<span></span>".repeat(offset)}${days.map(day=>dayCell(day,names(day))).join("")}</div>${calendarLegend()}</section>
-    <section class="panel manager-detail"><h2 tabindex="-1">${dateLabel(selectedDay)}${selectedDay===today?count("dnes"):""}</h2>
+    <section class="panel manager-detail"><h2 tabindex="-1">${dateLabel(selectedDay)}${selectedDay===today?'<span class="count ok">dnes</span>':""}</h2>
       ${locked()?`<p>${icon("lock")}Měsíc je uzavřený.</p>`:""}${dayFacts(c)}
-      ${locked()?"":dayApplicants()}${groupedDayShifts(state.shifts)}${daySettings(c)}</section></div>
+      ${applicants}${groupedDayShifts(state.shifts,applicants)}${daySettings(c)}</section></div>
     ${weekPanel()}`;
 }
 
@@ -439,7 +447,7 @@ function closingPanel() {
   const step=(number,done,title,body)=>`<li class="${done?"done":""}"><b>${done?icon("check"):number}</b><div><h3>${title}</h3>${body}</div></li>`;
   return `<section class="panel"><div class="split"><h2>Uzávěrka měsíce</h2>${closed?status("ok","lock","Uzavřeno · revize "+(state.closed[month].version||1)):'<span class="quiet">Otevřeno</span>'}</div>
     <ol class="steps">
-    ${step(1,!issues.length,"Docházka a žádosti",issues.length?`<p>Před uzavřením zbývá vyřešit ${count(issues.length)}</p>
+    ${step(1,!issues.length,"Docházka a žádosti",issues.length?`<p>Před uzavřením zbývá vyřešit <strong>${issues.length}</strong></p>
       ${[...kinds].map(([kind,shifts])=>fold("issue-"+month+kind,kind==="Směna ještě neproběhla"?"calendar":kind==="Čeká na schválení"?"waiting":"alert",kind+count(shifts.length),shifts.sort(compare).map(issueLine).join(""))).join("")}`
       :"<p>Všechno je vyřešené.</p>")}
     ${step(2,false,"Výkaz pro účetní",`<p class="hint">${closed?"Konečný":"Zatím předběžný"} výkaz. V Excelu jsou jen jména a schválené hodiny.</p>
@@ -454,7 +462,7 @@ function closingPanel() {
 function hoursPage() {
   const planned=plannedShifts();
   return `${pageHead("Hodiny",monthSwitch(planMonths(),month,"month"))}
-    <section class="panel"><h2>Směny a hodiny za měsíc${count(plural(planned.length,"směna","směny","směn"))}</h2>${managerHours(planned)}</section>
+    <section class="panel"><h2>Hodiny za měsíc${count(plural(planned.length,"směna","směny","směn"))}</h2>${managerHours(planned)}</section>
     ${closingPanel()}
     ${monthlyPeople(planned)}`;
 }
@@ -516,7 +524,7 @@ function peoplePage() {
   const active=rankedPeople(shifts,people.filter(p=>p.active)).map(row=>row.person), archived=people.filter(p=>!p.active);
   return `${pageHead("Lidé",monthSwitch(planMonths(),month,"month"))}
     ${duo([
-      section("Žádosti o registraci",(state.registrations||[]).map(registrationLine)),
+      section("Žádosti o registraci",(state.registrations||[]).map(registrationLine),{waiting:true}),
       `<section class="panel"><h2>Brigádníci${count(active.length)}</h2>${active.map(p=>memberLine(p,shifts)).join("")||"<p>Zatím tu nikdo není. Pošli novým lidem registrační odkaz.</p>"}
         ${archived.length?fold("archive","remove",`Archiv (${archived.length})`,archived.map(p=>memberLine(p,shifts)).join("")):""}</section>`
     ],[

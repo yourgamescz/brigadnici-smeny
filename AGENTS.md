@@ -82,7 +82,11 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 - Každá role má svoje záložky, na mobilu dole, na počítači v liště. Každá věc patří jen do jedné z nich, podrobnosti se rozbalují až klepnutím.
   - Brigádník: Moje směny (co ho čeká a co má udělat), Přidat směny (dny, pak čas) a Hodiny.
   - Vedoucí: Přehled (příštích 7 dní a všechno, co čeká na rozhodnutí, rovnou s tlačítky), Kalendář (měsíc a vybraný den), Hodiny (uzávěrka ve třech krocích a výkaz) a Lidé.
-- Seznamy a bloky skládej ze `section()`, `line()`, `fold()` a `duo()` ve `web/shared.js`. Co má `keep()`, zůstane po překreslení otevřené.
+- Seznamy a bloky skládej ze `section()`, `line()`, `fold()` a `duo()` ve `web/shared.js`. Co má `keep()`, zůstane po překreslení otevřené. Tlačítko mezi řádky `fold()` má třídu `fold-action`, aby vypadalo stejně.
+- Všechno začíná u levého okraje, i přihlášení, registrace a prázdné stavy. Na střed je jen text na tlačítku a číslo v malém políčku.
+- Počet, který na člověka čeká, dej do zkoseného štítku (`todo()`, v `section()` volba `waiting`). Počet pro informaci je obyčejné šedé číslo (`count()`).
+- Stav u záznamu piš jen tehdy, když se liší od toho, co říká nadpis. Běžná potvrzená směna ani docházka podle plánu žádný komentář nemají.
+- Otevřený záznam má tmavší pás přes celou šířku bloku, aby bylo vidět, co k němu patří.
 - Barvy ber z proměnných na začátku `web/style.css`, vycházejí z firemní šedé do modra `#2A2F33` a zelené `#95D630`. Nový vzhled přepiš na místě, nepřidávej další vrstvu na konec souboru.
 - Zelená je potvrzené, moje a hlavní tlačítko, oranžová chce pozornost, modrá čeká na někoho dalšího, červená je zrušené a mazání. Holky a kluky odlišuje jen zkosená značka před jménem.
 - Rámeček dej jen tomu, co má něco říct (pole formuláře, vybraný den, nejbližší směna, chybějící docházka nebo lidé). Plochy odděluje odstín šedé.

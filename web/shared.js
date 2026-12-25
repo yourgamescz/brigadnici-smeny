@@ -127,6 +127,7 @@ const dutyTag=duty=>unbroken(icon(dutyOf({duty}))+duties[dutyOf({duty})]);
 
 const button = (action,id,text,style="") => `<button type="button" ${style?`class="${style}"`:""} data-action="${action}" data-id="${id}">${text}</button>`;
 const count = value => `<span class="count">${value}</span>`;
+const todo = value => `<span class="todo">${value}</span>`;
 const dateTile = day => `<span class="date">${weekday(day)}<b>${shortDate(day)}</b></span>`;
 const status = (tone,sign,label) => `<span class="status ${tone}">${icon(sign)}${label}</span>`;
 
@@ -148,8 +149,8 @@ function share(whole,parts) {
 }
 // Approved hours are a part of the worked ones and those are a part of the plan. The bar shows them in this order.
 function hoursSummary({planned,worked,waiting,approved}) {
-  const cell=(label,minutes,tone)=>`<div>${tone?`<i class="key ${tone}"></i>`:""}${label}<strong>${hours(minutes)}</strong></div>`;
-  return `<div class="hours">${cell("Plánováno",planned,"free")}${cell("Odpracováno",worked,workerView?"wait":"")}
+  const cell=(label,minutes,tone)=>`<div><i class="key ${tone}"></i>${label}<strong>${hours(minutes)}</strong></div>`;
+  return `<div class="hours">${cell("Plánováno",planned,"free")}${cell("Odpracováno",worked,workerView?"wait":"both")}
     ${workerView?"":cell("Ke schválení",waiting,"wait")}${cell("Schváleno",approved,"on")}</div>
     ${share(Math.max(planned,waiting+approved),[[approved,"on"],[waiting,"wait"]])}`;
 }
@@ -168,8 +169,9 @@ function line({id,day,title,text="",side="",body="",open=false,style=""}) {
 // A long list shows its beginning, the rest opens below.
 const shorter = (key,lines,limit=5) => lines.length<=limit+1 ? lines.join("")
   : lines.slice(0,limit).join("")+`<details class="more" ${keep(key)}><summary>Zobrazit další (${lines.length-limit})</summary>${lines.slice(limit).join("")}</details>`;
-const section = (title,lines,{key="",style="",id=""}={}) => lines.length
-  ? `<section class="panel ${style}" ${id?`id="${id}"`:""}><h2>${title}${count(lines.length)}</h2>${key?shorter(key,lines):lines.join("")}</section>` : "";
+// "waiting" says that the lines wait for the person who looks at them.
+const section = (title,lines,{key="",style="",id="",waiting=false}={}) => lines.length
+  ? `<section class="panel ${style}" ${id?`id="${id}"`:""}><h2>${title}${(waiting?todo:count)(lines.length)}</h2>${key?shorter(key,lines):lines.join("")}</section>` : "";
 // Two columns on a wide screen, only one when the other has nothing to show.
 function duo(left,right,style="") {
   const columns = [left,right].map(parts=>parts.join("")).filter(Boolean);
@@ -180,7 +182,7 @@ const emptyState = (title,text,action="") => `<section class="panel empty-state"
 
 function tabBar(active,badge,explained) {
   return `<nav class="tabs" aria-label="Části aplikace">${Object.entries(tabs).map(([key,[label,sign]],index)=>
-    `<button type="button" data-tab="${key}" ${key===active?'aria-current="page"':""}>${icon(sign)}${label}${!index&&badge?`<b class="count" title="${explained}">${badge}</b>`:""}</button>`).join("")}</nav>`;
+    `<button type="button" data-tab="${key}" ${key===active?'aria-current="page"':""}>${icon(sign)}${label}${!index&&badge?`<b class="todo" title="${explained}">${badge}</b>`:""}</button>`).join("")}</nav>`;
 }
 // Arrows for the neighbours, the name itself for any other month. The name says which month it changes.
 function monthSwitch(months,shown,name) {
