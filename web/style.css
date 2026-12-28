@@ -30,7 +30,7 @@
   /* The slant comes from the logo: cells of a bar, small labels and the marks of girls and boys. */
   --slant:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%);
   --gutter:20px;
-  --width:1240px;
+  --width:1340px;
   --bar:68px;
   --tabs:62px;
   --gap:14px;
