@@ -1,0 +1,32 @@
+# Příkazy, které Codex nesmí spustit sám od sebe. Důvody jsou v AGENTS.md.
+# Platí jen v projektu, kterému v Codexu důvěřuješ.
+
+prefix_rule(
+    pattern = ["npm", "run", "nasadit"],
+    decision = "prompt",
+    justification = "Nasadí změny na ostrý provoz, kde podle rozpisu chodí lidé do práce. Potvrď jen tehdy, když to teď opravdu chceš.",
+)
+
+prefix_rule(
+    pattern = ["git", "push"],
+    decision = "prompt",
+    justification = "Pošle změny na GitHub. Zkontroluj, že jde o pracovní větev, main se nasazuje přes npm run nasadit.",
+)
+
+prefix_rule(
+    pattern = ["git", "push", ["--force", "-f", "--force-with-lease", "--no-verify"]],
+    decision = "forbidden",
+    justification = "Přepsal by historii na GitHubu nebo obešel pojistku nasazení. Pošli pracovní větev obyčejným git push.",
+)
+
+prefix_rule(
+    pattern = ["gh", "pr", "merge"],
+    decision = "prompt",
+    justification = "Sloučení do main je nasazení na ostrý provoz.",
+)
+
+prefix_rule(
+    pattern = [["ssh", "scp"]],
+    decision = "forbidden",
+    justification = "Na server se z projektu nepřipojuje. Co je na něm potřeba udělat, napiš člověku.",
+)

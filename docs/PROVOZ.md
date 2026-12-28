@@ -106,7 +106,7 @@ Když e-mail neodejde, důvod je v logu na řádku „přihlašovací kód se ne
 
 ## Nová verze
 
-Stačí poslat změnu do `main`. Droplet se každé dvě minuty podívá na GitHub a novou verzi nasadí skriptem `deploy/update.sh`: udělá zálohu, stáhne kód, spustí testy a restartuje službu. GitHub k serveru přístup nemá.
+Hotovou změnu slouč do `main` a spusť `npm run nasadit`. Zkontroluje migrace, spustí testy a pošle `main` na GitHub. Droplet se každé dvě minuty podívá na GitHub a novou verzi nasadí skriptem `deploy/update.sh`: udělá zálohu, stáhne kód, spustí testy a restartuje službu. GitHub k serveru přístup nemá.
 
 - **Neprojdou testy:** běží dál původní verze.
 - **Nová verze nenaběhne:** vrátí se původní. Když ale změnila databázi, musíš se vrátit ručně, viz níž.
@@ -117,6 +117,20 @@ journalctl -u brigadnici-smeny-deploy -n 30 --no-pager   # co se nasadilo a pro�
 /srv/brigadnici-smeny/deploy/update.sh                   # nasadit hned, nečekat
 systemctl stop brigadnici-smeny-deploy.timer             # zastavit automatiku, zpátky ji zapne start
 ```
+
+## Ochrana
+
+- **Přihlášení:** kód platí 10 minut a snese 5 pokusů. Na jednu adresu jde poslat nejvýš jeden za minutu a 10 za den, z jedné sítě 60 za hodinu.
+- **Zahlcení:** jedna síť smí poslat 1 200 požadavků za minutu, pak dostane minutu stopku. Velké útoky zastavuje Cloudflare ještě před dropletem.
+- **Droplet:** aplikace poslouchá jen na `127.0.0.1` a zapisuje jen do svojí složky s daty.
+
+Kdo smí psát do repozitáře, ten smí nasazovat. Všichni proto mají mít na GitHubu zapnuté dvoufázové ověření. Jestli je dobře zavřený i samotný droplet, ukáže tohle, nic to nemění:
+
+```sh
+sshd -T | grep -E '^(passwordauthentication|permitrootlogin) '; ss -tlnH | awk '{print $4}' | sort -u; systemctl is-active fail2ban unattended-upgrades
+```
+
+Dobře je `passwordauthentication no`, veřejně jen port 22 a `unattended-upgrades` `active`.
 
 ## Obnova ze zálohy
 

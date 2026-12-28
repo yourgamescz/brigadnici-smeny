@@ -389,13 +389,16 @@ console.log("Shared private roster, second manager with own code and forged iden
   const first=(await known.json()).challenge, wrong=code==="000000"?"000001":"000000";
   for(let i=0;i<5;i++) assert.equal((await call({challenge:first,code:wrong},"","/api/trial/verify")).status,400);
   assert.equal((await call({challenge:first,code},"","/api/trial/verify")).status,400);
-  // Ten codes a day per address, sixty an hour per client.
+  // One client gets ten codes a day for an address, others are not affected until there are thirty. Sixty requests an hour per client.
   db.exec("DELETE FROM login_codes");
-  for(let i=0;i<10;i++) {
-    assert.equal((await ask(boss)).status,200);
-    db.exec("UPDATE login_codes SET issued=issued-61");
+  for(const [ip,limit] of [["198.51.100.1",10],["198.51.100.2",10],["198.51.100.3",10],["198.51.100.4",0]]) {
+    const from={"CF-Connecting-IP":ip};
+    for(let i=0;i<limit;i++) {
+      assert.equal((await ask(boss,from)).status,200);
+      db.exec("UPDATE login_codes SET issued=issued-61");
+    }
+    assert.equal((await ask(boss,from)).status,429);
   }
-  assert.equal((await ask(boss)).status,429);
   db.exec("DELETE FROM login_codes");
   const client={"CF-Connecting-IP":"192.0.2.1"};
   for(let i=0;i<60;i++) assert.equal((await ask("person"+i+"@example.invalid",client)).status,404);

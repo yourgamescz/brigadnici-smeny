@@ -10,6 +10,7 @@
     "start": "node server.mjs",
     "test": "node test.mjs && node test-server.mjs",
     "build": "node build.mjs",
+    "nasadit": "node nasadit.mjs",
     "vedouci": "node --disable-warning=ExperimentalWarning add-manager.mjs dev.sqlite"
   }
 }

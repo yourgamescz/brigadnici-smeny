@@ -32,6 +32,8 @@ Přihlašuje se e-mailem a jednorázovým kódem. Relace patří ověřenému e-
 
 ## Nasazení
 
+**Co je v `main` na GitHubu, to se do dvou minut samo nasadí na ostrý provoz.** Nasazuje se příkazem `npm run nasadit`, obyčejný push do `main` zastaví pojistka. Postup je v [AGENTS.md](AGENTS.md).
+
 Aplikace běží na vlastním serveru s Node.js 24 a SQLite, spouští ji `server.mjs`. Instalaci, aktualizace, zálohy a obnovu popisuje [docs/PROVOZ.md](docs/PROVOZ.md), všechna nastavení [deploy/brigadnici-smeny.env.example](deploy/brigadnici-smeny.env.example).
 
 Hesla, provozní databáze a vyplněné nastavení patří mimo Git.

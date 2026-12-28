@@ -66,7 +66,8 @@ async function requestCode(env, request, data, trial) {
 }
 
 // CF-Connecting-IP is set by Cloudflare, which overwrites whatever the visitor sends. Nothing else can reach the server.
-// Limits: one code a minute and ten a day per address, sixty requests an hour per client.
+// Limits: one code a minute per address, sixty requests an hour per client. One client gets ten codes a day for an address,
+// all of them together thirty, so a stranger cannot use up all codes of somebody else.
 async function takeSlot(env, request, { challenge, email, codeKey, used }) {
   const now = nowSeconds();
   const clientKey = await digest(env.SESSION_SECRET, "client:" + (request.headers.get("CF-Connecting-IP") || challenge));
@@ -75,10 +76,11 @@ async function takeSlot(env, request, { challenge, email, codeKey, used }) {
     `INSERT INTO login_codes(challenge,email,client_key,code_key,issued,used)
      SELECT ?,?,?,?,?,? WHERE
        NOT EXISTS(SELECT 1 FROM login_codes WHERE email=? AND issued>?)
-       AND (SELECT COUNT(*) FROM login_codes WHERE email=?)<10
+       AND (SELECT COUNT(*) FROM login_codes WHERE email=? AND client_key=?)<10
+       AND (SELECT COUNT(*) FROM login_codes WHERE email=?)<30
        AND (SELECT COUNT(*) FROM login_codes WHERE client_key=? AND issued>?)<60
      RETURNING challenge`,
-  ).get(challenge, email, clientKey, codeKey, now, used, email, now - 60, email, clientKey, now - 3600);
+  ).get(challenge, email, clientKey, codeKey, now, used, email, now - 60, email, clientKey, email, clientKey, now - 3600);
 }
 
 // A refusal says whether an address has an account, so it counts toward the client limit.

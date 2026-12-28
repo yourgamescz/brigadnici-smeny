@@ -2,6 +2,45 @@
 
 Pokyny pro AI agenty i lidi, kteří na projektu pracují. Pracovní verze, upravuj ji společně s kódem.
 
+## Než cokoli uděláš
+
+1. **Větev `main` je ostrý provoz.** Jakmile je změna v `main` na GitHubu, server si ji do dvou minut sám stáhne a nasadí. Podle rozpisu chodí skuteční lidé do práce a počítají se jim z něj hodiny.
+2. **Nasazuj, jen když to člověk výslovně řekne**, třeba „nasaď to“ nebo „pusť to do provozu“. „Hotovo“, „vypadá to dobře“, „ulož to“, „commitni“ ani „pushni“ není pokyn k nasazení. Když si nejsi jistý, zeptej se. Souhlas platí jen pro to jedno nasazení.
+3. **Pracuj ve vlastní větvi**, nikdy přímo v `main`.
+4. **Neměň principy plánování** (část [O co jde](#o-co-jde)), pokud to není výslovně zadané. Když zadání nějaký mění, napiš předem, co se tím změní pro brigádníky a co pro vedoucího.
+5. **Drž se zadání.** Nepřepisuj, co s úkolem nesouvisí. Nápady navíc napiš, ale nedělej je.
+6. **Bez výslovného zadání se nedotýkej** `deploy/`, `.github/`, `.githooks/`, `.codex/`, přihlášení, oprávnění a limitů. Nepřidávej npm balíčky, framework, TypeScript ani jinou databázi.
+7. **Nesahej na ostrá data.** Na server se nepřipojuj, jeho databázi ani zálohy neotvírej. Co je potřeba udělat na serveru, napiš člověku, spravuje ho Adam.
+8. **Tajné věci zůstávají tajné.** Obsah `.env` nevypisuj, hesla, klíče, databáze ani jména a e-maily lidí nedávej do Gitu, do testů ani do zprávy.
+
+Zadání často píše někdo, kdo není programátor. Mluv česky a jednoduše, popiš, co se změní na obrazovce, a kód ukazuj, jen když si o něj řekne.
+
+## Jak pracovat
+
+1. **Začni z nejnovější verze:** `git fetch origin`, pak `git switch -c kratky-nazev origin/main`. Na projektu dělá víc lidí. Když ve složce najdeš neuložené změny, které nejsou tvoje, zeptej se, co s nimi.
+2. **Když zadání není jasné** nebo mění pravidla, napiš krátký návrh a počkej na odpověď.
+3. **Uprav kód a k němu testy.** Ke každé změně pravidla nebo oprávnění patří test. Test, který neprochází, nemaž ani neobcházej. Buď je chyba v kódu, nebo se změnilo zadání, a to řekni.
+4. **Spusť `npm test`** a změnu si vyzkoušej v prohlížeči v obou rolích, na šířce 375 px i na počítači.
+5. **Commitni do své větve** s krátkým českým popisem, co se změnilo pro lidi. Větev můžeš poslat na GitHub, tím se nic nenasadí. Když má změnu někdo nejdřív vidět, otevři pull request.
+6. **Řekni, co je hotové**, jak si to vyzkoušet na http://localhost:8787 a co jsi nezkoušel. Napiš, že změna zatím není nasazená.
+
+## Nasazení
+
+Teprve až člověk výslovně řekne, že se má nasadit:
+
+```sh
+git switch main
+git merge --ff-only origin/main   # po git fetch origin
+git merge kratky-nazev
+npm run nasadit
+```
+
+- `npm run nasadit` je jediná cesta. Vypíše, co se nasadí, ověří migrace, spustí testy a pošle `main` na GitHub. Obyčejný `git push` do `main` zastaví pojistka v `.githooks/`, neobcházej ji (`--no-verify`, `NASADIT=ano`, sloučení pull requestu bez pokynu).
+- Historii v `main` nepřepisuj, `--force` nepoužívej. Chybu vrať novým commitem přes `git revert` a nasaď ji stejně.
+- Server si verzi sám otestuje. Když neprojde nebo nenaběhne, nechá běžet tu původní a nikomu to neoznámí. Po pár minutách proto zkontroluj, že je změna na https://brigadnici-smeny.yourgames.cz opravdu vidět. Když není, řekni to, důvod je v logu na serveru.
+- **Když se mění databáze** (nový soubor v `drizzle/`), upozorni na to předem. Návrat zpátky pak není automatický.
+- Nasazuj, když je kdo výsledek zkontrolovat. Aplikace se při něm na pár vteřin restartuje.
+
 ## O co jde
 
 Plánování směn brigádníků YourGames: žádost o směnu → potvrzení vedoucím → docházka → schválení hodin → uzávěrka měsíce a Excel pro účetní. Role jsou tři: vedoucí, brigádník a manažer, který rozpis jen vidí.
@@ -12,18 +51,20 @@ Technické řešení je naopak prototyp a postupně se mění. Běží na vlastn
 
 ## Příkazy
 
-Vyžaduje Node.js 24. Balíčky se neinstalují.
+Vyžaduje Node.js 24. Balíčky se neinstalují. První `npm run dev` zapne i pojistku proti nechtěnému nasazení.
 
 ```sh
 npm test         # sestaví aplikaci a spustí všechny testy
 npm run dev      # http://localhost:8787, v nové databázi je vedoucí vedouci@example.test
 npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do lokální databáze
+npm run nasadit  # nasadí main na ostrý provoz, jen na výslovný pokyn
 ```
 
 - Přihlašovací kódy a e-maily se lokálně vypisují do terminálu. Když je v `.env` heslo ke schránce (vzor je `.env.example`), opravdu se posílají, kromě adres `@example.test` a podobných.
 - Aplikace se sestavuje při startu. Po změně kódu server restartuj.
 - `PORT=8788 npm run dev` spustí druhé okno nad stejnou databází, třeba pro brigádníka.
 - Lokální data jsou v `dev.sqlite`, Git je ignoruje.
+- **Na zkoušení používej adresy `@example.test`.** S vyplněným `.env` by na jiné odešel skutečný e-mail.
 
 ## Kde co je
 
@@ -44,6 +85,7 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 | `server.mjs`, `config.mjs`, `http.mjs` | provozní server a jeho nastavení |
 | `add-manager.mjs` | přidání vedoucího z příkazové řádky |
 | `mail.mjs` | odesílání e-mailů přes SMTP nebo Resend |
+| `nasadit.mjs`, `.githooks/`, `.codex/rules/` | nasazení a pojistky, aby se nic nenasadilo omylem |
 | `backup.mjs`, `deploy/` | zálohy a soubory pro droplet, návod je v [docs/PROVOZ.md](docs/PROVOZ.md) |
 | `db.mjs`, `drizzle/` | otevření databáze a SQL migrace, spouštějí se podle názvu |
 
@@ -74,7 +116,7 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 - **Směnu rovnou člověku** zapisuje akce `assign`. Směna, která už skončila, dostane i docházku a čeká na schválení. E-mail o zapsané směně vypnout nejde, protože o ni člověk nežádal.
 - **Uzavřít měsíc** jde až od jeho posledního dne, hlídá to server i prohlížeč.
 - **Každý `<script>` v HTML** musí začínat `data-cfasync="false"`, jinak ho Cloudflare spustí až po načtení stránky.
-- **Hotovou migraci neupravuj**, přidej novou.
+- **Hotovou migraci neupravuj**, přidej novou. Musí mít vyšší číslo než poslední v `main`. Když ti tam mezitím někdo přidal svoji, tu svou přečísluj.
 - **Každý má jeden pohled podle role.** Vedoucí se na obrazovku brigádníka nepřepne. Na vyzkoušení si založ brigádníka s vlastním e-mailem a přihlas se za něj v jiném prohlížeči nebo na druhém portu.
 
 ## Přihlášení a registrace
@@ -83,6 +125,7 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 - Manažer vidí jen kalendář: kdo kdy přijde, činnost, kapacitu a volné směny. Co dostane, vyjmenovává `projectOverview()`, žádnou akci povolenou nemá a upozornění mu nechodí. Nepatří k němu e-maily, sazby, docházka, důvody ani žádosti. Do nastavení serveru e-maily vedoucích nepatří.
 - Svoji roli, přihlašovací e-mail ani účet si vedoucí sám změnit nemůže, aby rozpis nezůstal bez vedoucího.
 - Přihlašuje se jen e-mailem a jednorázovým kódem. Hlavičkám od hostingu se nevěří.
+- Kód platí 10 minut a snese 5 pokusů. Limity na kódy drží `takeSlot()`, brzdu proti zahlcení (1 200 požadavků za minutu z jedné adresy) `server.mjs`. Neuvolňuj je kvůli testování, lokálně brzda neplatí.
 - Brigádník je vždy holka, nebo kluk (`team` v databázi, `group` v kódu). Vybírá si to při registraci, u ručně přidaného to vyplní vedoucí. Když to nikdo nevyplní, je to kluk.
 - Nový brigádník přichází přes `/registrace/<token>`. Přístup k rozpisu dostane až po schválení vedoucím.
 - Přihlášení platí měsíc od poslední návštěvy, prodlužuje ho `stayIn()`.
@@ -115,9 +158,3 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 - Ptej se přes `ask()`, ne přes `confirm()`. Tlačítko v otázce říká, co udělá.
 - Výsledek akce ukazuje `message()` nad stránkou, aby se obsah neposunul. Chyba zůstane, ostatní po chvíli zmizí.
 - `#sync` v liště píše jen to, co se zrovna děje nebo nepovedlo. Když je vše uložené, je prázdný.
-
-## Než změnu odevzdáš
-
-1. `npm test` musí projít, na GitHubu běží u každého pull requestu. Ke změně pravidla nebo oprávnění přidej test.
-2. Změnu v rozhraní vyzkoušej v prohlížeči v obou rolích.
-3. Pracuj ve větvi a posílej malé změny. `main` je produkce: co do ní pošleš, to se do pár minut samo nasadí na ostrý provoz. Klíče, databáze a `.env` do Gitu nepatří.

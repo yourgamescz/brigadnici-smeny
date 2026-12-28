@@ -2,6 +2,7 @@
 //   npm run dev             http://localhost:8787, vedoucí se přihlašuje jako vedouci@example.test
 //                           nebo e-mailem přidaným přes npm run vedouci -- <e-mail> "<Jméno>"
 //   PORT=8788 npm run dev   druhé okno nad stejnou databází s vlastním přihlášením, třeba pro brigádníka
+import { spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import "./build.mjs";
@@ -14,6 +15,9 @@ const { default: worker } = await import("./dist/server/index.js");
 const port = Number(process.env.PORT || 8787);
 const origin = "http://localhost:" + port;
 const local = (name) => fileURLToPath(new URL(name, import.meta.url));
+
+// Zapne pojistku proti nechtěnému nasazení, viz .githooks/pre-push. V kopii bez Gitu se nic nestane.
+spawnSync("git", ["config", "core.hooksPath", ".githooks"], { cwd: local(".") });
 
 const DB = openDatabase(local("dev.sqlite"));
 if (!countManagers(DB)) addManager(DB, { email: "vedouci@example.test", name: "Vedoucí" });

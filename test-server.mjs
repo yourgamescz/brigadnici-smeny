@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDatabase } from "./db.mjs";
+import { visitor } from "./http.mjs";
 import { composeMessage, createMailer } from "./mail.mjs";
 import { readConfig } from "./config.mjs";
 
@@ -181,6 +182,15 @@ const settings = (extra) => ({
   // Omezení podle adresy návštěvníka platí i za proxy.
   const tries = await Promise.all(Array.from({ length: 61 }, (_, i) => ask("/api/trial/code", { email: `kdosi${i}@example.test` }, { "CF-Connecting-IP": "192.0.2.9" })));
   assert.deepEqual([404, 429].map((status) => tries.filter((answer) => answer.status === status).length), [60, 1]);
+  // Zahlcení z jedné adresy ostatní nezastaví. Rozsah IPv6 jednoho zařízení se počítá dohromady.
+  assert.equal(page.headers.get("x-frame-options"), "DENY");
+  assert.match(page.headers.get("strict-transport-security"), /^max-age=\d{8}$/);
+  assert.deepEqual(["192.0.2.1", "2001:db8:1:2:3:4:5:6", "2001:db8:1:2:9::1", undefined].map(visitor), ["192.0.2.1", "2001:db8:1:2", "2001:db8:1:2", undefined]);
+  const flood = async () => (await Promise.all(Array.from({ length: 200 }, () => ask("/prihlaseni", undefined, { "CF-Connecting-IP": "2001:db8::5" }).then(async (answer) => { await answer.arrayBuffer(); return answer.status; }))));
+  const answers = [];
+  for (let i = 0; i < 13; i++) answers.push(...await flood());
+  assert.ok(answers.filter((status) => status === 200).length >= 1200 && answers.includes(429));
+  assert.equal((await ask("/prihlaseni")).status, 200);
 
   // Záloha za běhu, úklid starých a obnova.
   const backups = file("zalohy");

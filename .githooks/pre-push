@@ -1,0 +1,9 @@
+#!/bin/sh
+# Pojistka: main je ostrý provoz. Pošle ji tam jen "npm run nasadit", obyčejný push do main skončí tady.
+while read -r _ _ target _; do
+  if [ "$target" = refs/heads/main ] && [ "${NASADIT:-}" != ano ]; then
+    echo "Zastaveno: main je ostrý provoz a push do ní se hned nasadí lidem." >&2
+    echo "Práci pošli ve vlastní větvi. Nasazuje se příkazem npm run nasadit, a jen když to člověk výslovně chce." >&2
+    exit 1
+  fi
+done
