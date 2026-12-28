@@ -264,7 +264,7 @@ function updateTime({target}) {
     const rows=reviewRows().filter(row=>row.a.worker===form.dataset.worker);
     const slot=rows.find(row=>row.a.id===e.id).a;
     review.querySelector('[role="status"]').textContent=approvalError(slot,e);
-    review.querySelector(".packing-projection").innerHTML=packingProjection(slot,e);
+    review.querySelector(".projection").innerHTML=dayProjection(slot,e);
     const summary=approvalSummary(rows);
     const submit=form.querySelector(".send");
     submit.disabled=summary.invalid;
@@ -384,7 +384,7 @@ async function decide(action,id) {
 async function assign(id,slotId) {
   const shift=state.shifts.find(s=>s.id===id), slot=offerCandidates(shift).find(a=>a.id===slotId);
   if(!shift || !slot) return;
-  const warning=packingOverLimit({...shift,worker:slot.worker})?" Tím překročíš kapacitu balení.":"";
+  const warning=overLimit({...shift,worker:slot.worker})?" Tím překročíš kapacitu dne.":"";
   if(await ask("Potvrdit směnu?",`${memberOf(slot.worker)?.name||"Čeká na jméno"} · ${dateLabel(shift.day)} · ${range(shift)}.${warning}`,"Potvrdit směnu"))
     save({action:"replace",id,slot:slotId});
 }
@@ -497,8 +497,8 @@ view.addEventListener("submit",async event=>{
     if(approvalSummary(rows).invalid) return;
     const chosen=rows.filter(({e})=>e.selected);
     const entries=chosen.map(({e})=>({id:e.id,start:e.start,end:e.end,duty:e.duty}));
-    if(chosen.some(({a,e})=>packingOverLimit({...a,duty:e.duty})) &&
-       !await ask("Potvrdit nad kapacitu?","Některé směny překročí kapacitu balení.","Přesto potvrdit")) return;
+    if(chosen.some(({a,e})=>overLimit({...a,duty:e.duty})) &&
+       !await ask("Potvrdit nad kapacitu?","Některé směny překročí kapacitu dne.","Přesto potvrdit")) return;
     return save({action,entries,day:chosen[0].a.day});
   }
   if(action==="availability") {
@@ -510,8 +510,8 @@ view.addEventListener("submit",async event=>{
   if(action==="cancelShift" && !await ask("Zrušit potvrzenou směnu?","Brigádníkovi přijde e-mail i s důvodem.","Zrušit směnu",true)) return;
   if(action==="shift" && id) {
     const slot=state.availability.find(a=>a.id===id);
-    if(slot && packingOverLimit({...slot,duty:values.duty}) &&
-       !await ask("Potvrdit nad kapacitu?","Touhle směnou překročíš kapacitu balení.","Přesto potvrdit")) return;
+    if(slot && overLimit({...slot,duty:values.duty}) &&
+       !await ask("Potvrdit nad kapacitu?","Touhle směnou překročíš kapacitu dne.","Přesto potvrdit")) return;
   }
   if(values.role==="manager" && !state.members.some(person=>person.id===id&&isManager(person)) &&
      !await ask("Dát roli Vedoucí?",values.email+" uvidí celý rozpis včetně e-mailů a sazeb a bude ho moct měnit.","Dát roli Vedoucí")) return;

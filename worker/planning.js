@@ -109,12 +109,11 @@ function capacityOn(plan, day) {
   return {closed, goal:closed ? 0 : pair[0] + pair[1]};
 }
 
-const packingShift = (shift) => shift.duty !== "returns" && shift.duty !== "labels";
-
-function packingCoverage(plan, day) {
+// Everybody takes one place, no matter what they do and how many shifts they have.
+function dayCoverage(plan, day) {
   const {goal} = capacityOn(plan, day);
   const workers = new Set(plan.shifts
-    .filter(s => s.day === day && s.status === "confirmed" && packingShift(s))
+    .filter(s => s.day === day && s.status === "confirmed")
     .map(s => s.worker));
   return {goal, count:workers.size};
 }
@@ -201,20 +200,12 @@ function workerCrew(plan,actor,now) {
     if(!members.has(shift.worker))members.set(shift.worker,new Set());
     members.get(shift.worker).add(["returns","labels"].includes(shift.duty)?shift.duty:"packing");
   }
-  const openings=new Map();
-  for(const shift of plan.shifts) {
-    if(shift.status!=="open"||!byDay.has(shift.day)||plan.capacity.closedDays?.[shift.day]||plan.closed[shift.day.slice(0,7)])continue;
-    if(!["labels","returns"].includes(shift.duty))continue;
-    if(!openings.has(shift.day))openings.set(shift.day,{labels:0,returns:0});
-    openings.get(shift.day)[shift.duty]++;
-  }
   return Object.fromEntries([...byDay].map(([day,members])=>{
     const {closed,goal}=capacityOn(plan,day);
     const people=[...members].map(([id,duties])=>({
       name:id===actor.id?"Ty":names.get(id)||"Člen týmu",duties:[...duties]
     }));
-    const packing=people.filter(person=>person.duties.includes("packing")).length;
-    return [day,{people,packing,extra:people.length-packing,limit:goal,closed,openings:openings.get(day)||{labels:0,returns:0}}];
+    return [day,{people,limit:goal,closed}];
   }));
 }
 
@@ -252,15 +243,16 @@ function project(plan,actor) {
       const {changes, ...visible} = s;
       return visible;
     }
-    const {id,day,start,end,status,duty} = s;
-    return {id,day,start,end,status,duty,canRequest:!offerRequestProblem(plan,s,actor,now)};
+    const {id,day,start,end,status} = s;
+    // What the work will be is decided by the manager, workers learn it with the confirmation.
+    return {id,day,start,end,status,canRequest:!offerRequestProblem(plan,s,actor,now)};
   });
   const ownOutcomes = [
     ...plan.outcomes.filter(own),
     ...plan.requests.filter(r => own(r) && r.status === "approved").map(r => ({...r,kind:"workerCanceled"}))
   ].map(({day,start,end,kind,reason}) => ({day,start,end,kind,reason}));
   const offerRequests = plan.offerRequests.filter(r => own(r) && r.status !== "confirmed")
-    .map(({id,shift,day,start,end,duty,status}) => ({id,shift,day,start,end,duty,status}));
+    .map(({id,shift,day,start,end,status}) => ({id,shift,day,start,end,status}));
   return {
     role:"worker", firstDay:plan.firstDay, lastDay:plan.lastDay,
     closed:Object.fromEntries(Object.keys(plan.closed).map(m => [m,true])),

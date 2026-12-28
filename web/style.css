@@ -67,8 +67,6 @@ a.quiet{font-weight:400}
 .wait{color:var(--blue)}
 .bad{color:var(--red)}
 .quiet{color:var(--muted)}
-.labels{color:var(--labels)}
-.returns{color:var(--returns)}
 p>small{display:block;color:var(--muted)}
 .status{display:inline-block;font-size:.875rem;font-weight:600;line-height:1.3}
 .icon{width:1.2em;height:1.2em;margin:0 .4em 0 -.12em;vertical-align:-.24em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -293,7 +291,6 @@ dd{margin:0;font-weight:600}
 .capacity{font-size:.95rem;font-weight:600;white-space:nowrap}
 .flag{display:flex;font-weight:600}
 .flag .icon{flex:none;margin-top:.15em}
-.flag.short{gap:5px}
 .day-people{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
 .day-people .name{display:flex;align-items:center}
 .day-people .name>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -322,7 +319,6 @@ dd{margin:0;font-weight:600}
 .crew{margin-bottom:12px}
 .crew .meter{margin-top:8px}
 .crew .meter i{max-width:none;height:10px}
-.crew .split:not(:first-child){margin-top:14px}
 .people{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:4px 14px;margin:8px 0 0;padding:0;list-style:none;line-height:1.35;color:var(--muted)}
 .people .ok{font-weight:600;color:var(--accent)}
 .day-detail .line+.crew{padding-top:14px;border-top:1px solid var(--line)}
@@ -346,8 +342,6 @@ dd{margin:0;font-weight:600}
 .slot{font-size:.8rem;font-weight:600;font-style:normal;line-height:1.35}
 .slot:has(.icon){white-space:nowrap}
 .slot.free{color:var(--accent)}
-.slot.labels{color:var(--labels)}
-.slot.returns{color:var(--returns)}
 .picker .day[aria-current]{outline:2px solid var(--text);outline-offset:1px}
 .picker .day[aria-pressed=true]{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
 .picker .day[aria-pressed=true] :is(.slot,i.on){color:inherit}
@@ -386,8 +380,8 @@ dd{margin:0;font-weight:600}
 .choose span{display:block}
 .choose span::first-letter{text-transform:uppercase}
 .choose small{display:block;color:var(--muted);font-weight:400}
-.packing-projection{font-size:.875rem;text-align:right;font-variant-numeric:tabular-nums}
-.packing-projection small{display:block;color:var(--muted)}
+.projection{font-size:.875rem;text-align:right;font-variant-numeric:tabular-nums}
+.projection small{display:block;color:var(--muted)}
 .approval>[role=status]{color:var(--amber)}
 .approval>[role=status]:empty{display:none}
 .line-body>form>.fold{border-top:0}

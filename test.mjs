@@ -174,25 +174,28 @@ for (const mode of ["vedouci","brigadnik"]) {
 
     // One tap selects a free day. Other days only show their detail and are added with a button.
     run(`state.crew={
-      "2027-01-15":{people:[{name:"Ty",duties:["packing"]},{name:"Test A",duties:["packing"]}],packing:2,limit:4},
-      "2027-01-18":{people:[{name:"Test B",duties:["returns"]}],packing:0,limit:4},
-      "2027-01-19":{people:[],packing:4,limit:4},"2027-01-20":{people:[],packing:0,limit:4,closed:true}
+      "2027-01-15":{people:[{name:"Ty",duties:["packing"]},{name:"Test A",duties:["packing"]}],limit:4},
+      "2027-01-18":{people:[{name:"Test B",duties:["returns"]}],limit:4},
+      "2027-01-19":{people:[{name:"Test C",duties:["packing"]}],limit:1},"2027-01-20":{people:[],limit:4,closed:true}
     };tab="pridat";draw()`);
     assert.match(view.innerHTML,/data-pick="2027-01-21"[^>]*disabled/);
     assert.doesNotMatch(view.innerHTML,/Test A|Vybrat čas/);
-    // The calendar shows free places, open duties and own times without opening the day.
+    // The calendar shows free places and own times without opening the day. Everybody takes a place, whatever they do.
     const cell=day=>view.innerHTML.match(new RegExp(`data-pick="${day}"[^>]*>.*?</button>`,"s"))[0];
-    run('state.crew["2027-01-18"].openings={labels:2,returns:0};draw()');
-    assert.match(cell("2027-01-18"),/4 volná místa na balení, volné štítky 2".*"slot free"><svg.*?<\/svg>4<.*"slot labels"><svg.*?<\/svg>2</s);
-    assert.match(cell("2027-01-19"),/na balení je plno".*>plno</s);
+    assert.match(cell("2027-01-18"),/3 volná místa".*"slot free"><svg.*?<\/svg>3</s);
+    assert.match(cell("2027-01-19"),/je plno".*>plno</s);
+    // A shift offered on a full day is a free place again and does not say what the work will be.
+    run('globalThis.kept=state.shifts;state.shifts=[...kept,{id:"offer",day:"2027-01-19",start:480,end:780,status:"open",canRequest:true}];draw()');
+    assert.match(cell("2027-01-19"),/1 volné místo".*"slot free"/s);
+    assert.match(view.innerHTML,/Volné směny.*08:00–13:00.*<small><span class="unbroken">5 h<\/span><\/small>.*Požádat/s);
+    run('state.shifts=kept;draw()');
     assert.match(cell("2027-01-15"),/moje směna, 08:00–13:00".*>8–13</s);
     assert.doesNotMatch(cell("2027-01-20"),/slot/);
     tap({pick:"2027-01-15"});
-    assert.match(view.innerHTML,/Balení <strong>2\/4<\/strong>.*2 volná místa.*<li class="ok">Ty<\/li><li >Test A</s);
+    assert.match(view.innerHTML,/Obsazeno <strong>2\/4<\/strong>.*2 volná místa.*<li class="ok">Ty<\/li><li >Test A</s);
     assert.equal(run("draft.size"),0);
     tap({pick:"2027-01-18"});
-    // Everyone is listed under what they do, also open places are counted there.
-    assert.match(view.innerHTML,/Balení <strong>0\/4<\/strong>.*4 volná místa.*Štítky <strong>0<\/strong>.*2 volná místa.*Vratky <strong>1<\/strong>.*Test B/s);
+    assert.match(view.innerHTML,/Obsazeno <strong>1\/4<\/strong>.*3 volná místa.*<li >Test B <small>.*?Vratky/s);
     assert.doesNotMatch(view.innerHTML,/Test A/);
     assert.match(view.innerHTML,/Vybráno: 1 den.*Vybrat čas/s);
     tap({pick:"2027-01-18"});
@@ -266,20 +269,21 @@ console.log("29 days across two months, one digest, invalid batches fully reject
   assert.match(view.innerHTML,/data-worker="fixture-b"/);
   assert.equal((view.innerHTML.match(/Potvrdit všechny směny \(1\)/g)||[]).length,2);
   assert.doesNotMatch(view.innerHTML,/Potvrdit všechny směny \(2\)/);
-  assert.match(run('const slot=reviewRows()[0];packingProjection(slot.a,{...slot.e,duty:"labels"})'),/Štítky \+1/);
-  assert.doesNotMatch(run('packingProjection(slot.a,{...slot.e,duty:"labels",selected:false})'),/Štítky \+1/);
+  // Labels take a place just like packing.
+  assert.match(run('const slot=reviewRows()[0];dayProjection(slot.a,{...slot.e,duty:"labels"})'),/Obsazeno 0\/(\d+) → 1\/\1<.*Štítky 1/s);
+  assert.doesNotMatch(run('dayProjection(slot.a,{...slot.e,duty:"labels",selected:false})'),/→ 1|Štítky/);
   assert.equal(run(`state={...state,shifts:[{worker:"fixture-a",status:"confirmed",day:"2027-01-05",actual:{start:0,end:4500}}]};
     month="2027-01";internalCounters({id:"fixture-a",hourlyRate:170}).monthAlert`),true);
   assert.equal(run(`internalCounters({id:"fixture-a"}).monthAlert`),true);
   assert.equal(run(`internalCounters({id:"fixture-a"}).yearAlert`),false);
-  // The numbers for packing are above its people. The heading is there only when applicants come between them.
+  // People are grouped by what they do, duties without anybody are left out.
   run(`selectedDay="2027-01-05";globalThis.grouped=[
     {id:"packing-shift",day:selectedDay,status:"confirmed",worker:"fixture-a",start:480,end:750},
     {id:"labels-shift",day:selectedDay,status:"confirmed",worker:"fixture-b",start:480,end:750,duty:"labels"}
   ]`);
-  const dayGroups=run('groupedDayShifts(grouped,"")');
-  assert.match(dayGroups,/^<article id="shift-packing-shift">.*Štítky<\/span><span class="count">1<.*Vratky<\/span> 0</s);
-  assert.match(run('groupedDayShifts(grouped,"Zájemci")'),/^<h3>.*?Balení<\/span><span class="count">1</s);
+  const dayGroups=run('groupedDayShifts(grouped)');
+  assert.match(dayGroups,/^<h3>.*?Balení<\/span><span class="count">1<.*<article id="shift-packing-shift">.*Štítky<\/span><span class="count">1</s);
+  assert.doesNotMatch(dayGroups,/Vratky<\/span><span class="count">/);
   for(const id of ["packing","labels"]) assert.ok(dayGroups.includes(`<details class="line " data-keep="shift-${id}-shift"`));
   run("state=original");
   await write(desktop,"approve",{entries:input});
@@ -444,7 +448,6 @@ assert.equal(first.shifts.filter(s=>s.status==="confirmed").length,1);
 assert.ok(!JSON.stringify(first).includes(b.id) && !first.members);
 assert.ok(first.crew[entry.day]);
 assert.equal(first.crew[entry.day].people.length,2);
-assert.equal(first.crew[entry.day].packing,2);
 assert.equal(first.crew[entry.day].limit,6);
 assert.ok(first.crew[entry.day].people.some(person=>person.name==="Test 02"));
 assert.ok(first.crew[entry.day].people.every(person=>Object.keys(person).sort().join(",")==="duties,name"));
@@ -575,8 +578,7 @@ console.log("Absence mail, note privacy, full coverage, permissions, stale revis
  run('tab="hodiny";draw()');
  assert.match(view.innerHTML,/Schváleno<strong>7,75 h/);
  const split=run('coverage("2027-01-04",["packing","packing","packing","packing","labels","returns"].map((duty,worker)=>({day:"2027-01-04",status:"confirmed",worker,duty})))');
- assert.equal(split.count,4);
- assert.deepEqual([...split.extra.map(([duty,size])=>duty+size)],["labels1","returns1"]);
+ assert.equal(split.count,6);
  assert.equal(run('coverage("2027-01-04",[]).goal'),5);
  assert.equal(run('coverage("2027-01-05",[]).goal'),6);
  assert.equal(run('coverage("2027-01-08",[]).goal'),4);
@@ -857,13 +859,15 @@ env.STAFF_LOGIN_ENABLED="yes";
  const mineView=async()=>(await read(helper));
  const day=(await mineView()).crew[offerDay];
  assert.equal(day.limit,4);
- assert.equal(day.packing,0);
- assert.deepEqual(day.openings,{labels:1,returns:0});
  assert.deepEqual(day.people,[]);
- assert.equal((await mineView()).shifts.find(s=>s.id===offered.shifts.at(-1).id).duty,"labels");
+ const {id}=offered.shifts.at(-1), offer=async()=>(await mineView()).shifts.find(s=>s.id===id);
+ // Which duty it will be is up to the manager, the worker does not get it until the shift is confirmed.
+ assert.equal(offered.shifts.at(-1).duty,"labels");
+ assert.ok((await offer()).canRequest);
+ assert.ok(!("duty" in await offer()));
  await write(desktop,"setDayClosed",{day:offerDay,closed:true});
- assert.deepEqual((await mineView()).crew[offerDay].openings,{labels:0,returns:0});
- console.log("Worker sees actual duty openings and no offers on closed days");
+ assert.equal(await offer(),undefined);
+ console.log("Worker sees free shifts without a duty and none on closed days OK");
 }
 
 {
@@ -880,6 +884,7 @@ env.STAFF_LOGIN_ENABLED="yes";
   const requested=await act(2,two,{action:"requestOffer",id:open.id});
   const first=requested.offerRequests.at(-1);
   assert.equal(first.status,"pending");
+  assert.ok(!("duty" in first));
   assert.equal(requested.shifts.find(s=>s.id===open.id).status,"open");
   assert.equal(outbound.length,0);
   await act(2,two,{action:"requestOffer",id:open.id},400);
@@ -1133,7 +1138,7 @@ env.STAFF_LOGIN_ENABLED="yes";
   const calendar=await show("?pohled=vedouci&cast=kalendar&den=2027-01-05");
   const cell=day=>calendar.match(new RegExp(`data-day="${day}" aria-pressed.*?</button>`,"s"))[0];
   assert.doesNotMatch(cell("2027-01-04"),/day-people/);
-  assert.match(cell("2027-01-18"),/1 z 4 na balení, Chybí 3, 1 žádost o zrušení.*day-people/s);
+  assert.match(cell("2027-01-18"),/1 z 4 míst, Chybí 3, 1 žádost o zrušení.*day-people/s);
   for(const text of ["Kapacita na týden","Kapacita dne","Přidat volnou směnu","Zavřít den pro nové směny","Ukončené směny \\(1\\)","Znovu poslat e-mail"]) assert.match(calendar,new RegExp(text));
 
   // Only an exception is written next to a shift, one which is simply confirmed has no status.
@@ -1180,7 +1185,7 @@ env.STAFF_LOGIN_ENABLED="yes";
 
   const mine={...bounds,revision:1,closed:{},availability:[{id:"w",day:"2027-01-25",start:540,end:840}],offerRequests:[],ownOutcomes:[{day:"2027-01-19",...time,reason:bad,kind:"managerCanceled"}],
     shifts:[at("missing","2027-01-04",{actual:time,reported:{start:480,end:790},actualReason:bad}),at("late","2027-01-05"),at("next","2027-01-18"),at("offer","2027-01-26",{status:"open",canRequest:true})],
-    crew:{"2027-01-18":{people:[{name:bad,duties:["labels"]}],packing:1,limit:4},"2027-01-26":{people:[],packing:0,limit:4}}};
+    crew:{"2027-01-18":{people:[{name:bad,duties:["labels"]}],limit:4},"2027-01-26":{people:[],limit:4}}};
   const first=await show("?pohled=brigadnik",mine);
   assert.equal(current(first),"smeny");
   assert.match(first,/title="Chybí docházka">1</);
@@ -1191,7 +1196,7 @@ env.STAFF_LOGIN_ENABLED="yes";
   const later=coming.match(/Další potvrzené směny<span class="count">2<.*?<\/section>/s)[0];
   assert.deepEqual([...later.matchAll(/class="status .*?<\/svg>([^<]+)/gs)].map(found=>found[1]),["Čeká na zrušení"]);
   // A shift cannot be added to a day which is over, not even to one with an own shift.
-  const over=await openPage("?pohled=brigadnik&cast=pridat",{...mine,crew:{...mine.crew,"2027-01-04":{people:[{name:"Ty",duties:["packing"]}],packing:1,limit:4}}});
+  const over=await openPage("?pohled=brigadnik&cast=pridat",{...mine,crew:{...mine.crew,"2027-01-04":{people:[{name:"Ty",duties:["packing"]}],limit:4}}});
   for(const [day,offers] of [["2027-01-04",false],["2027-01-18",true]]) {
     over.tap({pick:day});
     assert.equal(over.view.innerHTML.includes(`data-action="toggleDraftDay" data-id="${day}"`),offers,day);

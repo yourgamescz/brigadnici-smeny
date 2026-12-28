@@ -11,26 +11,27 @@ const workerShiftStates={
   offerClosed:["bad","cross","Obsadil ji někdo jiný"]
 };
 const workerStatus = key => status(...workerShiftStates[key]);
-const work = shift => `${dutyTag(shift.duty)} · ${unbroken(lasts(shift))}`;
+// A free shift has no duty here, the manager decides it with the confirmation.
+const work = shift => (shift.duty ? dutyTag(shift.duty)+" · " : "")+unbroken(lasts(shift));
 
 /* Moje směny */
 
 const ownShifts = () => state.shifts.filter(s=>s.status==="confirmed").sort(compare);
-// How full the day is and who comes, by duty. Only packing has a plan. Somebody with two duties is in both groups.
+// Places nobody has yet. A shift offered on a full day is one more.
+const freePlaces = day => {
+  const crew = state.crew?.[day];
+  return !crew || crew.closed ? 0 : Math.max(0,crew.limit-crew.people.length,openOffers().filter(onDay(day)).length);
+};
+// How full the day is and who comes. What they do is written only when it is not packing.
 function crewPanel(day) {
   const crew = state.crew?.[day];
   if(!crew) return "";
-  const planned = !crew.closed && crew.limit;
-  const group = duty => {
-    const people = crew.people.filter(person=>person.duties.includes(duty));
-    const limit = duty==="packing" && planned, taken = limit ? crew.packing : people.length;
-    const free = limit ? Math.max(0,limit-taken) : crew.openings?.[duty]||0;
-    if(!limit && !people.length && !free) return "";
-    return `<div class="split"><span>${icon(duty)}${duties[duty]} <strong>${taken}${limit?"/"+limit:""}</strong></span>
-      <span class="${!free?"quiet":limit?"ok":duty}">${free?plural(free,"volné místo","volná místa","volných míst"):limit?"Plno":""}</span></div>${limit?places(taken,limit):""}
-      ${people.length?`<ul class="people">${people.map(({name})=>`<li ${name==="Ty"?'class="ok"':""}>${escapeText(name)}</li>`).join("")}</ul>`:""}`;
-  };
-  return `<div class="crew">${planned?"":`<p>${crew.closed?"Tenhle den je zavřeno.":"Balení se tenhle den neplánuje."}</p>`}${Object.keys(duties).map(group).join("")}</div>`;
+  const {people,limit,closed} = crew, free = freePlaces(day);
+  const numbers = closed ? "<p>Tenhle den je zavřeno.</p>" : !limit && !people.length && !free ? "<p>Na tenhle den se směny neplánují.</p>"
+    : `<div class="split"><span>${icon("people")}Obsazeno <strong>${people.length}${limit?"/"+limit:""}</strong></span>
+      <span class="${free?"ok":"quiet"}">${free?plural(free,"volné místo","volná místa","volných míst"):limit?"Plno":""}</span></div>${limit?places(people.length,limit):""}`;
+  const person = ({name,duties:done}) => `<li ${name==="Ty"?'class="ok"':""}>${escapeText(name)}${done.filter(duty=>duty!=="packing").map(duty=>` <small>${dutyTag(duty)}</small>`).join("")}</li>`;
+  return `<div class="crew">${numbers}${people.length?`<ul class="people">${people.map(person).join("")}</ul>`:""}</div>`;
 }
 
 function absenceForm(s) {
@@ -144,8 +145,8 @@ function dayState(day) {
   if(state.availability.some(onDay(day)) || state.offerRequests?.some(r=>r.day===day && r.status==="pending")) return ["waiting","čeká na vedoucího"];
   if(!crew || locked(day)) return ["off","nejde přidat"];
   if(crew.closed) return ["off","zavřeno"];
-  if(crew.limit>crew.packing || openOffers().some(onDay(day))) return ["free","volno"];
-  return crew.limit ? ["full","plno"] : ["off","balení se neplánuje"];
+  if(freePlaces(day)) return ["free","volno"];
+  return crew.limit ? ["full","plno"] : ["off","nic se neplánuje"];
 }
 const shortTime = minutes => Math.floor(minutes/60)+(minutes%60?":"+pad(minutes%60):"");
 const pendingOn = day => [...state.availability,...(state.offerRequests||[]).filter(r=>r.status==="pending")].filter(onDay(day)).sort(compare);
@@ -155,13 +156,10 @@ function dayMarks(day) {
   const own = [...ownShifts().filter(onDay(day)),...pendingOn(day)].map(s=>["",shortTime(s.start)+"–"+shortTime(s.end),range(s)]);
   if((state.ownOutcomes||[]).some(onDay(day))) own.push(["bad",icon("cross"),"zrušená směna"]);
   if(!crew || crew.closed || locked(day)) return own;
-  const free = crew.limit-crew.packing;
-  const seats = own.some(([key])=>!key) || !crew.limit ? [] : free>0
-    ? [["free",`${icon("packing")}${free}<span class="wide"> ${free===1?"volné":free<5?"volná":"volných"}</span>`,plural(free,"volné místo","volná místa","volných míst")+" na balení"]] : [["","plno","na balení je plno"]];
-  for(const [duty,name] of [["labels","volné štítky"],["returns","volné vratky"]]) {
-    const amount = crew.openings?.[duty];
-    if(amount) seats.push([duty,icon(duty)+amount,name+" "+amount]);
-  }
+  const free = freePlaces(day);
+  const seats = own.some(([key])=>!key) ? [] : free
+    ? [["free",`${icon("person")}${free}<span class="wide"> ${free===1?"volné":free<5?"volná":"volných"}</span>`,plural(free,"volné místo","volná místa","volných míst")]]
+    : crew.limit ? [["","plno","je plno"]] : [];
   return [...own,...seats];
 }
 function workerCalendar() {
@@ -172,20 +170,20 @@ function workerCalendar() {
     const [kind,label] = dayState(day), marks = dayMarks(day);
     for(const key of [kind,...marks.map(mark=>mark[0])]) shown.add(key);
     return `<button type="button" class="day ${kind} ${day===today?"today":""}" data-pick="${day}" aria-pressed="${draft.has(day)}" ${day===pickedDay?'aria-current="true"':""}
-      aria-label="${[dateLabel(day),...day===today?["dnes"]:[],label,...marks.map(mark=>mark[2]),...draft.has(day)?["vybráno"]:[]].join(", ")}" ${kind==="off"&&!crew?"disabled":""}><b>${index+1}</b>${marks.map(([key,text])=>`<span class="slot ${key}">${text}</span>`).join("")}${crew?.limit&&!locked(day)?places(Math.min(crew.packing,crew.limit),crew.limit):""}</button>`;
+      aria-label="${[dateLabel(day),...day===today?["dnes"]:[],label,...marks.map(mark=>mark[2]),...draft.has(day)?["vybráno"]:[]].join(", ")}" ${kind==="off"&&!crew?"disabled":""}><b>${index+1}</b>${marks.map(([key,text])=>`<span class="slot ${key}">${text}</span>`).join("")}${crew?.limit&&!locked(day)?places(Math.min(crew.people.length,crew.limit),crew.limit):""}</button>`;
   }).join("");
-  const legend = [["free","volná místa na balení","packing"],["labels","volné štítky","labels"],["returns","volné vratky","returns"],["bad","zrušená směna","cross"],
+  const legend = [["free","volná místa","person"],["bad","zrušená směna","cross"],
     ["mine","moje směna"],["waiting","čeká na vedoucího"],["requested","čeká na zrušení"]].filter(([key])=>shown.has(key));
   return `<div class="calendar picker">${dayNames}${"<span></span>".repeat(offset)}${dayCells}</div>
     <div class="legend">${legend.map(([key,label,sign])=>`<span><i class="${sign?"slot ":"frame "}${key}">${sign?icon(sign):""}</i>${label}</span>`).join("")}
-      ${shown.has("free")||shown.has("full")?`<span>${places(2,3)}obsazenost balení</span>`:""}</div>`;
+      ${shown.has("free")||shown.has("full")?`<span>${places(2,3)}obsazenost</span>`:""}</div>`;
 }
 function dayDetail() {
   const crew = state.crew?.[pickedDay];
   if(!pickedDay.startsWith(month) || !crew) return "";
   const own = [
     ...ownShifts().filter(onDay(pickedDay)).map(s=>[s,s.pending?"requested":"confirmed",work(s)]),
-    ...pendingOn(pickedDay).map(item=>[item,"waiting",item.duty?work(item):lasts(item)])
+    ...pendingOn(pickedDay).map(item=>[item,"waiting",work(item)])
   ];
   const drafted = draft.has(pickedDay);
   return `<section class="panel day-detail" aria-label="Vybraný den"><h2>${dateLabel(pickedDay)}</h2>

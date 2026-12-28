@@ -50,7 +50,7 @@ function availabilityMail(env, plan, items) {
 function absenceMail(env, plan, shift, request, revision) {
   const link = applicationLink(env, {pohled:"vedouci", den:shift.day, vypadek:shift.id});
   if (!link) return "failed";
-  const {goal, count} = packingCoverage(plan, shift.day);
+  const {goal, count} = dayCoverage(plan, shift.day);
   const {name} = plan.members.find(person => person.id === shift.worker);
   const title = (request.urgent ? "Urgentní · " : "") + "Žádost o zrušení směny";
   return sendNotice(env, {to:managerEmails(plan), replyTo:managerEmails(plan)[0]}, "absence/" + shift.id + "/" + revision,
