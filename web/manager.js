@@ -40,12 +40,8 @@ function coverage(day,list) {
   const people=new Set(assigned.map(s=>s.worker));
   const count=people.size;
   const groups={girls:0,boys:0};
-  for(const id of people){
-    const group=memberOf(id)?.group;
-    if(group==="girls"||group==="boys")groups[group]++;
-  }
-  const unassigned=count-groups.girls-groups.boys;
-  const imbalance=!closedDay&&count>=goal&&goal>0&&!unassigned
+  for(const id of people) groups[memberOf(id)?.group==="girls"?"girls":"boys"]++;
+  const imbalance=!closedDay&&count>=goal&&goal>0
     ?[groups.girls<pair[0]?plural(pair[0]-groups.girls,"holka","holky","holek"):"",groups.boys<pair[1]?plural(pair[1]-groups.boys,"kluk","kluci","kluků"):""].filter(Boolean).join(", "):"";
   const status=closedDay?"closed":count>goal?"over":!goal?"closed":!count?"empty":count<goal?"partial":"full";
   const caption={over:"Nad kapacitou o "+(count-goal),closed:closedDay?"Zavřeno":"Bez plánu",empty:"Chybí "+goal,partial:"Chybí "+(goal-count),full:"Obsazeno"}[status];
@@ -202,9 +198,6 @@ function reviewForm(worker,items) {
 
 const registrationLine = r => line({title:nameTag(r),text:escapeText(r.email||"Bez zápisu do seznamu"),
   side:`<span class="actions">${button("approveRegistration",r.id,icon("check")+"Schválit")} ${button("rejectRegistration",r.id,icon("cross")+"Zamítnout","plain")}</span>`,style:"wrap"});
-// Newcomers choose it when they register, somebody has to fill it in for the older records.
-const groupLine = person => line({title:escapeText(person.name||person.email),side:`<span class="actions">${Object.entries(groupNames)
-  .map(([group,label])=>`<button type="button" data-id="${person.id}" data-group="${group}">${groupKey(group,label)}</button>`).join("")}</span>`});
 // Everything that waits for the manager, in the order it should be dealt with.
 function queues() {
   const running=state.shifts.filter(s=>s.status==="confirmed" && !locked(s.day)).sort(compare);
@@ -215,12 +208,11 @@ function queues() {
     gaps:state.shifts.filter(s=>s.status==="open" && !locked(s.day) && (s.absent || state.replacements?.[s.id]?.length)).sort(compare),
     reviews:[...reviews].sort(([a],[b])=>(memberOf(a)?.name||"").localeCompare(memberOf(b)?.name||"","cs")),
     registrations:state.registrations||[],
-    ungrouped:(state.members||[]).filter(person=>isWorker(person) && person.active && !person.group),
     unrecorded:running.filter(canMarkNoShow),
     recorded:running.filter(s=>s.actual && !s.approved)
   };
 }
-const queueSize = q => q.leaving.length+q.gaps.length+q.reviews.reduce((sum,[,items])=>sum+items.length,0)+q.registrations.length+q.ungrouped.length+q.unrecorded.length+q.recorded.length;
+const queueSize = q => q.leaving.length+q.gaps.length+q.reviews.reduce((sum,[,items])=>sum+items.length,0)+q.registrations.length+q.unrecorded.length+q.recorded.length;
 function leavingLine(r) {
   const shift=state.shifts.find(s=>s.id===r.shift);
   return line({id:"leaving-"+r.id,day:r.day,title:shiftName(shift),text:`${range(r)} · ${duties[dutyOf(shift)]}`,
@@ -263,8 +255,7 @@ function overviewPage() {
       section(warning+"Žádosti o zrušení",q.leaving.map(leavingLine),{style:"urgent",waiting:true}),
       section(warning+"Volné směny a náhrady",q.gaps.map(gapLine),{style:"urgent",waiting:true}),
       reviews?`<section class="panel"><h2>Směny k potvrzení${todo(reviews)}<span class="count">od ${plural(q.reviews.length,"člověka","lidí","lidí")}</span></h2>${shorter("reviews",q.reviews.map(reviewLine),8)}</section>`:"",
-      section("Žádosti o registraci",q.registrations.map(registrationLine),{waiting:true}),
-      section("Doplň, kdo je holka a kdo kluk",q.ungrouped.map(groupLine),{key:"ungrouped",waiting:true})
+      section("Žádosti o registraci",q.registrations.map(registrationLine),{waiting:true})
     ],[
       section("Docházka ke schválení",q.recorded.map(recordedLine),{key:"recorded",waiting:true}),
       section("Chybí docházka",q.unrecorded.map(unrecordedLine),{key:"unrecorded",waiting:true})
@@ -506,7 +497,7 @@ function memberForm(person) {
     <label class="whole">E-mail<input type="email" name="email" maxlength="254" autocomplete="off" value="${escapeText(person?.email)}" required></label>
     <label class="whole">Jméno${person?.name?"":" (nepovinné)"}<input name="name" maxlength="80" autocomplete="off" value="${escapeText(person?.name)}" ${person?.name?"required":""}></label>
     ${roleField()}
-    <label>Holka, nebo kluk<select name="group" required>${person?.group?"":'<option value="" disabled selected>Vyber</option>'}${Object.entries(groupNames).map(([group,label])=>`<option value="${group}" ${person?.group===group?"selected":""}>${label}</option>`).join("")}</select></label>
+    <label>Holka, nebo kluk<select name="group">${Object.entries(groupNames).map(([group,label])=>`<option value="${group}" ${(person?.group||"boys")===group?"selected":""}>${label}</option>`).join("")}</select></label>
     <label>Interní sazba (Kč/h)<input type="number" name="hourlyRate" min="0.01" max="100000" step="0.01" value="${escapeText(person?.hourlyRate)}"></label>
     <label>Nová sazba platí od<input type="date" name="rateFrom" min="${state.firstDay}" max="${state.lastDay}"></label>
     <button class="primary">${person?"Uložit změny":"Přidat"}</button></form>`;

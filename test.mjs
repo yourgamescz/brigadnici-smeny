@@ -395,7 +395,8 @@ await write(desktop,"addMember",profile(1));
 await write(desktop,"addMember",profile(2));
 await write(desktop,"addMember",profile(2),400);
 await write(desktop,"addMember",{...profile(3),email:boss},400);
-// Everybody is either a girl or a boy.
+// Everybody is either a girl or a boy, without a choice a boy.
+assert.deepEqual(workers(await read(desktop)).map(p=>p.group),["boys","boys"]);
 for(const group of ["","x"]) await write(desktop,"addMember",{...profile(3),group},400);
 assert.equal((await staff(1,undefined)).status,401);
 const [a,b]=workers(await read(desktop));
@@ -1087,8 +1088,8 @@ env.STAFF_LOGIN_ENABLED="yes";
   const [preview,approved,noted,open,waiting]=payload.shifts;
   assert.deepEqual([revision,firstDay,lastDay],[42,"2027-01-01","2027-12-31"]);
   assert.equal(plan.members.at(-1).id,account);
-  assert.deepEqual({...plan,members:workers(plan)},{...payload,capacity:{...payload.capacity,past:{}},registrations:payload.registrations.map(r=>({...r,group:""})),
-    members:[{...payload.members[0],role:"worker"},{...payload.members[1],role:"worker",group:"",hourlyRate:null,rateHistory:[]}],
+  assert.deepEqual({...plan,members:workers(plan)},{...payload,capacity:{...payload.capacity,past:{}},registrations:payload.registrations.map(r=>({...r,group:"boys"})),
+    members:[{...payload.members[0],role:"worker"},{...payload.members[1],role:"worker",group:"boys",hourlyRate:null,rateHistory:[]}],
     availability:[{...payload.availability[0],worker:"preview"},payload.availability[1]],
     shifts:[{...preview,worker:"preview",duty:"packing",reported:preview.actual,changes:[]},approved,
       {...noted,absent:"preview",duty:"packing",changes:[]},{...open,duty:"packing",changes:[]},{...waiting,duty:"packing",changes:[]}],
@@ -1139,18 +1140,6 @@ env.STAFF_LOGIN_ENABLED="yes";
   assert.match(overview,/data-action="approveHours" data-id="recorded" aria-label="Schválit 5,17 h"/);
   // Two requests of one person are one line, so the heading says how many people they come from.
   assert.match(overview,/Směny k potvrzení<span class="todo">1<\/span><span class="count">od 1 člověka</);
-  // An older record without a girl or a boy asks for it, two buttons are enough to answer.
-  {
-    const sent=[], older={...state,members:state.members.map(p=>p.id==="b"?{...p,group:""}:p)};
-    const {view,tap}=await openPage("?pohled=vedouci",async(_,opts)=>{if(opts.body)sent.push(JSON.parse(opts.body));return {ok:true,status:200,json:async()=>older}});
-    assert.match(view.innerHTML,/title="Čeká na vyřízení">7<.*Doplň, kdo je holka a kdo kluk<span class="todo">1<.*data-id="b" data-group="girls".*Holka.*data-id="b" data-group="boys".*Kluk/s);
-    assert.doesNotMatch(view.innerHTML,/Bez zařazení/);
-    tap({id:"b",group:"boys"});
-    for(let i=0;i<5;i++) await new Promise(resolve=>setImmediate(resolve));
-    const {action,id,name,group}=sent[0];
-    assert.deepEqual({action,id,name,group},{action:"editMember",id:"b",name:"B "+bad,group:"boys"});
-    assert.doesNotMatch(overview,/kdo kluk/);
-  }
   const quiet={...state,registrations:[],availability:[],shifts:[],requests:[]};
   assert.match((await openPage("?pohled=vedouci",quiet)).view.innerHTML,/Všechno je vyřízené/);
 

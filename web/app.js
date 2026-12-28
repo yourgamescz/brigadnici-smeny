@@ -400,10 +400,6 @@ function applyToSelected(form) {
   }
   draw();
 }
-function setGroup(id,group) {
-  const {name,email}=memberOf(id);
-  save({action:"editMember",id,name,email,group});
-}
 function copyInvite() {
   const input=view.querySelector("#invite-link");
   navigator.clipboard.writeText(input.value).then(
@@ -468,7 +464,6 @@ view.addEventListener("click",event=>{
     refocus('[data-action="toggleDraftDay"]');
   } else if(event.detail>1) return; // The second half of a double click would hit whatever moved under the cursor.
   else if(b.dataset.cover) assign(b.dataset.cover,b.dataset.slot);
-  else if(b.dataset.group) setGroup(id,b.dataset.group);
   else if(action) run(action,id);
 });
 async function save(data) {

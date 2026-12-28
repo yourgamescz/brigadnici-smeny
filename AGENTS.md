@@ -74,7 +74,7 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 - Manažer vidí jen kalendář: kdo kdy přijde, činnost, kapacitu a volné směny. Co dostane, vyjmenovává `projectOverview()`, žádnou akci povolenou nemá a upozornění mu nechodí. Nepatří k němu e-maily, sazby, docházka, důvody ani žádosti. Do nastavení serveru e-maily vedoucích nepatří.
 - Svoji roli, přihlašovací e-mail ani účet si vedoucí sám změnit nemůže, aby rozpis nezůstal bez vedoucího.
 - Přihlašuje se jen e-mailem a jednorázovým kódem. Hlavičkám od hostingu se nevěří.
-- Brigádník je vždy holka, nebo kluk (`team` v databázi, `group` v kódu). Vybírá si to při registraci, u ručně přidaného to vyplní vedoucí. Prázdné to může být jen u starších záznamů a vedoucí to doplní v Přehledu.
+- Brigádník je vždy holka, nebo kluk (`team` v databázi, `group` v kódu). Vybírá si to při registraci, u ručně přidaného to vyplní vedoucí. Když to nikdo nevyplní, je to kluk.
 - Nový brigádník přichází přes `/registrace/<token>`. Přístup k rozpisu dostane až po schválení vedoucím.
 - Kdo je přihlášený, vrací `/api/account`, každému jen jeho vlastní jméno a e-mail. Odhlášení (`/api/logout`) ukončí jen to jedno zařízení.
 - Schválený e-mail se přes registraci normálně přihlásí. Neznámému e-mailu přihlášení řekne, ať požádá o registrační odkaz.

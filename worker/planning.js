@@ -71,9 +71,8 @@ function manage(plan,data,actor) {
   if(plan.registrations.some(r=>r.email===email)) return "Tento e-mail už čeká na schválení v žádostech.";
   if(members.some(p=>p.email===email && (data.action==="addMember" || p!==person)))
     return "Tento e-mail už je v seznamu nebo v archivu.";
-  // Empty only for older records. The manager is asked to fill it in and it cannot be cleared again.
-  const group=data.group??person?.group??"";
-  if(data.group!==undefined && !validGroup(group))return "Vyber, jestli je to holka, nebo kluk.";
+  const group=data.group??(person?.group||"boys");
+  if(!validGroup(group))return "Vyber, jestli je to holka, nebo kluk.";
   const rate=data.hourlyRate===undefined?person?.hourlyRate??null:
     data.hourlyRate===""||data.hourlyRate===null?null:Number(data.hourlyRate);
   if(rate!==null && (!Number.isFinite(rate)||rate<=0||rate>100000))

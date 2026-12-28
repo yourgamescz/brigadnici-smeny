@@ -124,7 +124,7 @@ function decideRegistration(env, plan, actor, {action,id}) {
   if (index < 0) return stale();
   const [{name,email,group}] = plan.registrations.splice(index,1);
   if (action === "rejectRegistration") return {};
-  const error = manage(plan,{action:"addMember",name,email,group:group||undefined},actor);
+  const error = manage(plan,{action:"addMember",name,email,group},actor);
   return error ? invalid(error) : {notify:() => notifyRegistration(env,{id,approved:true,to:[email],replyTo:managerEmails(plan)[0]})};
 }
 
