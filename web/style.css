@@ -322,6 +322,7 @@ dd{margin:0;font-weight:600}
 .day.off .capacity{font-size:.8rem;font-weight:400}
 .workweek :is(.off:nth-child(7n),.off:nth-child(7n+6)) .capacity{display:none}
 .day.past>:not(.day-top){opacity:.6}
+.day.past .day-top{color:var(--faint)}
 .day.past:not(.off){background:rgb(255 255 255/.03)}
 .day.past:not(.off):hover{background:var(--raised)}
 .day.today b{margin-left:-4px;padding:0 9px;background:var(--accent);clip-path:var(--slant);color:var(--on-accent)}
@@ -354,6 +355,30 @@ dd{margin:0;font-weight:600}
 .picker .meter{margin-top:auto;padding-inline:3px}
 .picker .full{background:var(--page);color:var(--muted)}
 .picker .off{min-height:40px}
+/* What is over is crossed out like in a paper calendar and shows no frames. */
+.picker .day.past{border-color:transparent;color:var(--faint)}
+.picker .day.past>*{opacity:1}
+.picker .day.past b{text-decoration:line-through}
+.picker .day.past .slot:not(.bad){color:inherit}
+.picker .day.past .meter{display:none}
+.gone-days{margin:-6px 0 6px;border:0}
+.gone-days>summary{font-weight:400;color:var(--muted)}
+.gone-days:not([open])+.picker .gone{display:none}
+/* The circle has its place in the corner, on a phone it stands below instead of the bar. */
+.tick{display:grid;place-items:center;flex:none;width:20px;height:20px;border:2px solid var(--faint);border-radius:50%}
+.tick.on{border-color:var(--on-accent);background:var(--on-accent)}
+.tick .icon,.picker .day[aria-pressed=true] .tick .icon{width:13px;height:13px;margin:0;stroke:var(--accent);stroke-width:3.5}
+.picker .day{position:relative}
+.picker .tick{position:absolute;top:6px;right:6px}
+.tip{display:flex;align-items:center;gap:14px;margin-bottom:14px;padding:12px 14px;border-radius:var(--radius-big);background:var(--raised)}
+.tip p{margin:0;line-height:1.35}
+.tip strong{display:block}
+.tip small{color:var(--muted)}
+.tip-days{display:flex;flex:none;gap:4px}
+.tip-days>i{display:grid;place-items:center;width:28px;height:36px;border-radius:var(--radius);background:var(--hover)}
+.tip-days>.on{background:var(--accent)}
+.tip-days .tick{width:18px;height:18px}
+.legend+.hint{margin:10px 0 0;font-size:.85rem}
 .picker .off:disabled{background:none;color:var(--faint);opacity:.75}
 .mine{border-color:var(--accent)}
 .waiting{border-color:var(--blue-line)}
@@ -515,6 +540,8 @@ tfoot :is(th,td){font-weight:600}
   .day-top{flex-direction:column;align-items:center;gap:0}
   .flag{justify-content:center}
   .day.today b{margin:0}
+  .picker .meter{display:none}
+  .picker .tick{position:static;margin-top:auto}
   .hours:has(>:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
   .line>summary,.line-main{gap:10px}
   /* The arrows must not move when the button for today appears. */

@@ -215,10 +215,14 @@ for (const mode of ["vedouci","brigadnik"]) {
     tap({pick:"2027-01-18"});
     assert.match(view.innerHTML,/Obsazeno <strong>1\/4<\/strong>.*3 volná místa.*Vratky<\/span> 1<.*<li ><span class="duty" role="img" aria-label="Vratky".*?<\/span>Test B</s);
     assert.doesNotMatch(view.innerHTML,/Test A/);
-    assert.match(view.innerHTML,/<strong>Vyber všechny dny, kdy můžeš přijít/);
+    assert.match(view.innerHTML,/Můžeš vybrat víc dnů<.*Čas pak zadáš pro všechny najednou.*Zadávat jde do/s);
+    // Only a free day has a circle to tick, the chosen one is ticked.
+    assert.match(cell("2027-01-18"),/aria-pressed="true".*class="tick on"><svg/s);
+    assert.doesNotMatch(cell("2027-01-19"),/class="tick/);
     assert.match(view.innerHTML,/Vybráno: 18\. 1\.<.*Klepni i na další dny.*Vybrat čas/s);
     tap({pick:"2027-01-18"});
     assert.equal(run("draft.size"),0);
+    assert.match(cell("2027-01-18"),/class="tick "><\/i>/);
     for(const day of ["2027-01-19","2027-01-20"]) tap({pick:day});
     assert.equal(run("draft.size"),0);
     for(const day of ["2027-01-19","2027-01-20","2027-01-21"]) tap({action:"toggleDraftDay",id:day});
@@ -253,6 +257,28 @@ assert.equal(batch[0].text.match(/08:00–15:00/g).length,28);
 assert.match(batch[0].text,/13:30–17:00/);
 assert.match(batch[0].text,/den=2027-02-01/);
 console.log("29 days across two months, one digest, invalid batches fully rejected OK");
+{
+  // Weeks which are over are folded, the other days which are over are crossed out and do not look like a shift ahead.
+  const {run,view}=await openPage("?pohled=brigadnik",{...bounds,revision:1,shifts:[],availability:[]});
+  const cell=day=>view.innerHTML.match(new RegExp(`<button[^>]*data-pick="${day}"[^>]*>.*?</button>`,"s"))[0];
+  const at=(day,month=day.slice(0,7))=>run(`pragueTime=()=>({day:"${day}",time:"10:00"}); month="${month}"; draw()`);
+  run(`state.shifts=[13,19,21].map(day=>({id:"s"+day,day:"2027-01-"+day,start:480,end:780,status:"confirmed"}));
+    state.crew=Object.fromEntries(["2027-01-13","2027-01-19","2027-01-20","2027-01-21","2027-02-01"].map(day=>[day,{people:[],limit:4}])); tab="pridat"`);
+  at("2027-01-20");
+  assert.match(view.innerHTML,/data-keep="gone-days" ><summary>.*Uplynulé dny \(1\.–17\.\)<\/summary>/s);
+  assert.equal((view.innerHTML.match(/class="day [^"]*gone"/g)||[]).length,17);
+  assert.match(cell("2027-01-13"),/class="day mine +past gone".*>8–13</s);
+  assert.match(cell("2027-01-18"),/class="day off +past ".*uplynulý den/s);
+  assert.match(cell("2027-01-19"),/class="day mine +past "/);
+  for(const day of ["2027-01-20","2027-01-21"]) assert.doesNotMatch(cell(day),/past|gone/);
+  assert.match(cell("2027-01-20"),/class="tick "/);
+  // Nothing is folded in the first week of a month and in the months ahead.
+  at("2027-01-02");
+  assert.doesNotMatch(view.innerHTML,/gone/);
+  at("2027-01-20","2027-02");
+  assert.doesNotMatch(view.innerHTML,/gone|past/);
+  console.log("Past days are folded or crossed out in the worker calendar OK");
+}
 {
   const {run,view}=await openPage("?pohled=brigadnik",{...bounds,revision:1,shifts:[],availability:[]});
   run('for(const day of ["2027-01-30","2027-02-02"]) draft.set(day,{day,start:"",end:""}); tab="cas"; draw()');

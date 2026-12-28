@@ -172,21 +172,30 @@ function dayMarks(day) {
     : crew.limit ? [["","plno","je plno"]] : [];
   return [...own,...seats];
 }
+// A circle to tick, so that it is clear without reading that more days can be chosen.
+const tick = chosen => `<i class="tick ${chosen?"on":""}">${chosen?icon("check"):""}</i>`;
+const severalTip = `<div class="tip"><span class="tip-days" aria-hidden="true">${[true,true,false].map(chosen=>`<i class="${chosen?"on":""}">${tick(chosen)}</i>`).join("")}</span>
+  <p><strong>Můžeš vybrat víc dnů</strong><small>Čas pak zadáš pro všechny najednou.</small></p></div>`;
 function workerCalendar() {
   const {offset,days} = monthDays(month), today = pragueTime().day;
   const shown = new Set();
+  // Whole weeks which are over are folded, so the calendar starts with the days that can still be chosen.
+  const week = index => Math.floor((index+offset)/7);
+  const gone = days.includes(today) ? days.filter((day,index)=>week(index)<week(days.indexOf(today))).length : 0;
   const dayCells = days.map((day,index)=>{
     const crew = state.crew?.[day];
     const [kind,label] = dayState(day), marks = dayMarks(day);
-    for(const key of [kind,...marks.map(mark=>mark[0])]) shown.add(key);
-    return `<button type="button" class="day ${kind} ${day===today?"today":""}" data-pick="${day}" aria-pressed="${draft.has(day)}" ${day===pickedDay?'aria-current="true"':""}
-      aria-label="${[dateLabel(day),...day===today?["dnes"]:[],label,...marks.map(mark=>mark[2]),...draft.has(day)?["vybráno"]:[]].join(", ")}" ${kind==="off"&&!crew?"disabled":""}><b>${index+1}</b>${marks.map(([key,text])=>`<span class="slot ${key}">${text}</span>`).join("")}${crew?.limit&&!locked(day)?places(Math.min(crew.people.length,crew.limit),crew.limit):""}</button>`;
+    const past = day<today, chosen = draft.has(day);
+    if(!past) for(const key of [kind,...marks.map(mark=>mark[0])]) shown.add(key);
+    return `<button type="button" class="day ${kind} ${day===today?"today":""} ${past?"past":""} ${index<gone?"gone":""}" data-pick="${day}" aria-pressed="${chosen}" ${day===pickedDay?'aria-current="true"':""}
+      aria-label="${[dateLabel(day),...day===today?["dnes"]:[],past&&kind==="off"?"uplynulý den":label,...marks.map(mark=>mark[2]),...chosen?["vybráno"]:[]].join(", ")}" ${kind==="off"&&!crew?"disabled":""}><b>${index+1}</b>${marks.map(([key,text])=>`<span class="slot ${key}">${text}</span>`).join("")}${crew?.limit&&!locked(day)?places(Math.min(crew.people.length,crew.limit),crew.limit):""}${kind==="free"||chosen?tick(chosen):""}</button>`;
   }).join("");
   const legend = [["free","volná místa","person"],["bad","zrušená směna","cross"],
     ["mine","moje směna"],["waiting","čeká na vedoucího"],["requested","čeká na zrušení"]].filter(([key])=>shown.has(key));
-  return `<div class="calendar picker">${dayNames}${"<span></span>".repeat(offset)}${dayCells}</div>
+  return `${gone?`<details class="fold gone-days" ${keep("gone-days")}><summary>${icon("history")}Uplynulé dny (1.${gone>1?"–"+gone+".":""})</summary></details>`:""}
+    <div class="calendar picker">${dayNames}${`<span class="${gone?"gone":""}"></span>`.repeat(offset)}${dayCells}</div>
     <div class="legend">${legend.map(([key,label,sign])=>`<span><i class="${sign?"slot ":"frame "}${key}">${sign?icon(sign):""}</i>${label}</span>`).join("")}
-      ${shown.has("free")||shown.has("full")?`<span>${places(2,3)}obsazenost</span>`:""}</div>`;
+      ${shown.has("free")||shown.has("full")?`<span class="wide">${places(2,3)}obsazenost</span>`:""}</div>`;
 }
 function dayDetail() {
   const crew = state.crew?.[pickedDay];
@@ -204,11 +213,12 @@ function dayDetail() {
 function addShifts() {
   const today = pragueTime().day.slice(0,7);
   const months = [...new Set(Object.keys(state.crew||{}).map(day=>day.slice(0,7)))].filter(value=>value>=today).sort();
-  const days = ordered().map(entry=>shortDate(entry.day));
+  const days = ordered().map(entry=>shortDate(entry.day)), open = !locked() && months.includes(month);
   return `<h1>Přidat směny</h1>
     ${duo([`<section class="panel">${monthSwitch(months,month,"month")}
-      <p class="hint">${locked()?"Měsíc je uzavřený.":months.includes(month)?`<strong>Vyber všechny dny, kdy můžeš přijít.</strong> Čas pak zadáš pro všechny najednou. Zadávat jde do ${shortDate(state.openUntil)}`:"Na tenhle měsíc se teď přihlásit nejde."}</p>
-      ${workerCalendar()}</section>`],[dayDetail(),freeShifts()],"wide-left")}
+      ${open?severalTip:`<p class="hint">${locked()?"Měsíc je uzavřený.":"Na tenhle měsíc se teď přihlásit nejde."}</p>`}
+      ${workerCalendar()}
+      ${open?`<p class="hint">Zadávat jde do ${shortDate(state.openUntil)}</p>`:""}</section>`],[dayDetail(),freeShifts()],"wide-left")}
     ${days.length?`<section class="selection"><div><strong role="status">Vybráno: ${days.length>1?plural(days.length,"den","dny","dnů"):days[0]}</strong>
       ${days.length>1?`<small>${days.slice(0,5).join(", ")}${days.length>5?" a další":""}</small>`:'<small class="ok">Klepni i na další dny</small>'}</div>
       <button type="button" class="primary" data-tab="cas">${icon("clock")}Vybrat čas</button></section>`:""}`;
