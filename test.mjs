@@ -121,7 +121,12 @@ await write(helper,"absence",{id,note:"again"},400);
 await write(desktop,"remove",{id},400);
 await write(desktop,"actual",{id,...times},400);
 await write(desktop,"grantCancellation",{id,requestId:"stale"},400);
-await write(desktop,"grantCancellation",{id,requestId});
+assert.equal((await write(desktop,"grantCancellation",{id,requestId})).notification,"sent");
+// The worker is told how it ended, the reason stays with the manager.
+assert.deepEqual(mails[3].to,[helperEmail]);
+assert.match(mails[3].subject,/Zrušení směny schváleno .*08:00–13:00/);
+assert.match(mails[3].text,/Už na ni nechoď.*pohled=brigadnik&den=2027-01-15/s);
+assert.ok(!mails[3].text.includes("private note"));
 assert.deepEqual((await read(desktop)).replacements[id],[]);
 assert.equal((await read(desktop)).shifts[0].status,"open");
 await write(helper,"accept",{id},400);
@@ -210,7 +215,7 @@ for (const mode of ["vedouci","brigadnik"]) {
 
 }
 await write(desktop,"shift",times);
-assert.equal(mails.length,3);
+assert.equal(mails.length,4);
 globalThis.fetch=async()=>{throw new Error("offline")};
 assert.equal((await write(helper,"availability",{...times,day:"2027-01-16"})).notification,"failed");
 assert.equal((await read(desktop)).availability[0].day,"2027-01-16");
@@ -896,8 +901,12 @@ env.STAFF_LOGIN_ENABLED="yes";
   assert.equal(first.status,"pending");
   assert.ok(!("duty" in first));
   assert.equal(requested.shifts.find(s=>s.id===open.id).status,"open");
-  assert.equal(outbound.length,0);
+  // The manager hears about it and the link leads straight to the shift.
+  assert.deepEqual(outbound.map(m=>m.to),[[boss]]);
+  assert.match(outbound[0].subject,/Zájem o volnou směnu .*09:00–13:30/);
+  assert.ok(outbound[0].text.includes("Changed má zájem") && outbound[0].text.includes("den=2027-07-12&vypadek="+open.id));
   await act(2,two,{action:"requestOffer",id:open.id},400);
+  assert.equal(outbound.length,1);
   const second=(await act(4,four,{action:"accept",id:open.id})).offerRequests.at(-1);
   assert.equal(second.status,"pending");
   await act(4,four,{action:"withdrawOffer",id:first.id},403);
@@ -915,15 +924,73 @@ env.STAFF_LOGIN_ENABLED="yes";
   assert.equal(declined.offerRequests.find(r=>r.id===pending.id).status,"closed");
   assert.ok(!declined.shifts.some(s=>s.id===open.id));
   assert.ok(!JSON.stringify(declined.offerRequests).includes(b.id));
-  assert.deepEqual(outbound.map(m=>m.to),[[profile(2).email]]);
-  assert.match(outbound[0].text,/09:00–13:30 · Štítky/);
+  assert.deepEqual(outbound.map(m=>m.to),[[boss],[boss],[boss],[profile(2).email]]);
+  assert.match(outbound[3].text,/09:00–13:30 · Štítky/);
   await write(desktop,"replace",{id:open.id,slot:pending.id},400);
   const empty=(await write(desktop,"shift",{...offer,day:"2027-07-13"})).shifts.at(-1);
   const canceled=(await act(4,four,{action:"requestOffer",id:empty.id})).offerRequests.at(-1);
   await write(desktop,"remove",{id:empty.id});
   assert.equal((await mine(4,four)).offerRequests.find(r=>r.id===canceled.id).status,"closed");
-  assert.equal(outbound.length,1);
+  assert.equal(outbound.length,5);
   console.log("Volná směna čeká na vedoucího, stažení a výběr fungují, ostatní dostanou anonymní stav.");
+}
+
+{
+  // Everybody turns off the e-mails they do not want, the others and the app itself work as before.
+  const outbound=[];
+  globalThis.fetch=async(_,options)=>{outbound.push(JSON.parse(options.body));return {ok:true}};
+  const slot={day:"2027-08-10",start:"09:00",end:"13:00"};
+  const ask=async(day=slot.day)=>(await act(2,two,{action:"availability",...slot,day})).availability.at(-1).id;
+  const sentTo=async work=>{outbound.length=0;const result=await work();return [result.notification,outbound.map(m=>m.to[0])]};
+  assert.deepEqual([(await mine(2,two)).muted,(await read(desktop)).muted],[[],[]]);
+
+  // Only the own ones, only those of the own role and never what comes as a surprise.
+  for(const notice of ["availability","reschedule","cancel","registration","login",undefined,["decision"]]) await act(2,two,{action:"setNotice",notice,on:false},400);
+  for(const on of [undefined,"false",0]) await act(2,two,{action:"setNotice",notice:"decision",on},400);
+  for(const notice of ["confirmation","decision"]) await write(desktop,"setNotice",{notice,on:false},400);
+  assert.deepEqual((await act(2,two,{action:"setNotice",notice:"confirmation",on:false,id:a.id,worker:a.id})).muted,["confirmation"]);
+  assert.deepEqual((await read(desktop)).members.filter(p=>p.muted.length).map(p=>p.id),[b.id]);
+
+  const confirm=async id=>write(desktop,"approve",{entries:[{id,start:slot.start,end:slot.end}]});
+  const first=await ask();
+  assert.deepEqual(await sentTo(()=>confirm(first)),["off",[]]);
+  const shift=(await read(desktop)).shifts.at(-1);
+  assert.equal(shift.worker,b.id);
+  assert.deepEqual(await sentTo(()=>write(desktop,"reschedule",{id:shift.id,...slot,start:"10:00"})),["sent",[profile(2).email]]);
+  await act(2,two,{action:"setNotice",notice:"decision",on:false});
+  await act(2,two,{action:"absence",id:shift.id,note:"Nemůžu"});
+  const requestId=(await read(desktop)).requests.at(-1).id;
+  assert.deepEqual(await sentTo(()=>write(desktop,"denyCancellation",{id:shift.id,requestId})),["off",[]]);
+  assert.deepEqual((await act(2,two,{action:"setNotice",notice:"decision",on:true})).muted,["confirmation"]);
+  await act(2,two,{action:"absence",id:shift.id,note:"Nemůžu"});
+  const again=(await read(desktop)).requests.at(-1).id;
+  assert.deepEqual(await sentTo(()=>write(desktop,"denyCancellation",{id:shift.id,requestId:again})),["sent",[profile(2).email]]);
+  assert.match(outbound[0].text,/Směna platí a máš na ni přijít/);
+  assert.deepEqual(await sentTo(()=>write(desktop,"cancelShift",{id:shift.id,reason:"Málo práce"})),["sent",[profile(2).email]]);
+
+  // A manager without an e-mail is not a failure. The other manager still gets it and answers go to a manager.
+  assert.deepEqual((await write(desktop,"setNotice",{notice:"availability",on:false})).muted,["availability"]);
+  assert.deepEqual(await sentTo(()=>act(2,two,{action:"availability",...slot,day:"2027-08-11"})),["off",[]]);
+  const other="treti-vedouci@example.invalid";
+  const added=(await write(desktop,"addMember",{email:other,name:"Třetí vedoucí",role:"manager"})).members.at(-1);
+  assert.deepEqual(await sentTo(()=>act(2,two,{action:"availability",...slot,day:"2027-08-12"})),["sent",[other]]);
+  assert.equal(outbound[0].reply_to,boss);
+  await write(desktop,"deleteMember",{id:added.id});
+  for(const {id} of (await mine(2,two)).availability.filter(row=>row.day.startsWith("2027-08"))) await act(2,two,{action:"withdraw",id});
+  await write(desktop,"setNotice",{notice:"availability",on:true});
+  await act(2,two,{action:"setNotice",notice:"confirmation",on:true});
+
+  // The profile offers just what the server accepts.
+  for(const [role,cookie,data] of [["vedouci",desktop,await read(desktop)],["brigadnik",two,await mine(2,two)]]) {
+    const {view,run}=await openPage(`?pohled=${role}&cast=profil`,{...data,muted:data.role==="worker"?["decision"]:[]});
+    assert.match(view.innerHTML,/<h1>Můj profil<\/h1>.*Které e-maily mi mají chodit.*přihlašovací kód/s);
+    const offered=[...view.innerHTML.matchAll(/data-notice="(\w+)" (checked)?/g)].map(([,notice,on])=>[notice,Boolean(on)]);
+    assert.deepEqual(offered,role==="vedouci"?["availability","offer","absence","registration"].map(notice=>[notice,true]):[["confirmation",true],["decision",false]]);
+    const send=data=>role==="vedouci"?write(desktop,"setNotice",data):act(2,cookie,{action:"setNotice",...data});
+    for(const [notice] of offered) for(const on of [false,true]) await send({notice,on});
+    assert.equal(run('tab'),"profil");
+  }
+  console.log("Own choice of e-mails in the profile, mandatory ones and other managers OK");
 }
 
 {
@@ -1089,7 +1156,8 @@ env.STAFF_LOGIN_ENABLED="yes";
   assert.deepEqual([revision,firstDay,lastDay],[42,"2027-01-01","2027-12-31"]);
   assert.equal(plan.members.at(-1).id,account);
   assert.deepEqual({...plan,members:workers(plan)},{...payload,capacity:{...payload.capacity,past:{}},registrations:payload.registrations.map(r=>({...r,group:"boys"})),
-    members:[{...payload.members[0],role:"worker"},{...payload.members[1],role:"worker",group:"boys",hourlyRate:null,rateHistory:[]}],
+    muted:[],
+    members:[{...payload.members[0],role:"worker",muted:[]},{...payload.members[1],role:"worker",group:"boys",hourlyRate:null,rateHistory:[],muted:[]}],
     availability:[{...payload.availability[0],worker:"preview"},payload.availability[1]],
     shifts:[{...preview,worker:"preview",duty:"packing",reported:preview.actual,changes:[]},approved,
       {...noted,absent:"preview",duty:"packing",changes:[]},{...open,duty:"packing",changes:[]},{...waiting,duty:"packing",changes:[]}],

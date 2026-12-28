@@ -7,6 +7,7 @@
   const menuButton = area.querySelector("#account-button");
   const menu = area.querySelector("#account-menu");
   const signOut = area.querySelector("#sign-out");
+  const profile = area.querySelector("#profile-link");
   const roles = { manager: "Vedoucí", viewer: "Manažer", worker: "Brigádník", applicant: "Registrace" };
 
   function initials(name) {
@@ -19,6 +20,10 @@
     menuButton.hidden = !account;
     if (!account) return toggle(false);
     const label = account.name || account.email;
+    const home = "/?pohled=" + (["manager", "viewer"].includes(account.role) ? "vedouci" : "brigadnik");
+    // Only those who get notices have something to set there.
+    profile.href = home + "&cast=profil";
+    profile.hidden = !["manager", "worker"].includes(account.role);
     // The first name is enough on a phone.
     const [first, ...rest] = label.split(" ");
     const family = document.createElement("span");
@@ -33,7 +38,7 @@
     const signedIn = document.querySelector("#signed-in");
     if (!signedIn) return;
     signedIn.querySelector("strong").textContent = label;
-    signedIn.querySelector("a").href = "/?pohled=" + (["manager", "viewer"].includes(account.role) ? "vedouci" : "brigadnik");
+    signedIn.querySelector("a").href = home;
     signedIn.hidden = false;
   }
 
@@ -41,7 +46,9 @@
     try {
       const response = await fetch("/api/account", { signal: AbortSignal.timeout(12000) });
       if (!response.ok) throw new Error("account");
-      show((await response.json()).account);
+      window.account = (await response.json()).account;
+      show(window.account);
+      window.accountLoaded?.();
     } catch {
       setTimeout(load, 5000);
     }
@@ -61,6 +68,8 @@
     toggle(false);
     menuButton.focus();
   });
+
+  profile.addEventListener("click", () => toggle(false));
 
   signOut.addEventListener("click", async () => {
     signOut.disabled = true;

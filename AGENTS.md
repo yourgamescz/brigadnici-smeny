@@ -62,6 +62,7 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 - **Časy** jsou minuty od půlnoci, dny text `RRRR-MM-DD`, čas se počítá v pásmu Europe/Prague.
 - **Rok nepatří do kódu.** Plánovat jde od `first_day` v tabulce `settings` do konce roku, od prosince do konce příštího. Na serveru to hlídá `plannable()`, prohlížeč dostává `firstDay` a `lastDay`.
 - **E-maily** posílej přes `env.sendMail()`. Při neúspěchu vyhodí chybu, uloženou změnu to nesmí zrušit.
+- **Vypnuté e-maily** má každý u sebe v `muted`. Příjemce vybírej jen přes `toManagers()` a `toWorker()`. Co jde vypnout, říká `optionalNotices` ve `worker/notifications.js` a texty k tomu jsou v `noticeTexts` ve `web/shared.js`, měň je společně. Vypnout nejde přihlašovací kód, schválení registrace ani změna a zrušení směny vedoucím. Výsledek `off` znamená, že e-mail nikdo nechce, chyba to není.
 - **Nové nastavení** přidej do `config.mjs`, `deploy/brigadnici-smeny.env.example` a `dev.mjs`.
 - **Chyby na serveru** zapisuj přes `logError()`. Do logu nepatří e-maily, jména, kódy ani registrační odkaz.
 - **Každý `<script>` v HTML** musí začínat `data-cfasync="false"`, jinak ho Cloudflare spustí až po načtení stránky.
@@ -87,6 +88,7 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
   - Brigádník: Moje směny (co ho čeká a co má udělat), Přidat směny (dny, pak čas) a Hodiny.
   - Manažer: jen Kalendář bez tlačítek, proto žádné záložky nemá. V kódu to hlídá `onlyLooks()`.
   - Vedoucí: Přehled (příštích 7 dní a všechno, co čeká na rozhodnutí, rovnou s tlačítky), Kalendář (měsíc a vybraný den), Hodiny (uzávěrka ve třech krocích a výkaz) a Lidé.
+- Můj profil se otevírá z nabídky pod jménem a záložku nemá. Každý si v něm vypne e-maily, které nechce. Manažer ho nemá, žádné mu nechodí.
 - Seznamy a bloky skládej ze `section()`, `line()`, `fold()` a `duo()` ve `web/shared.js`. Co má `keep()`, zůstane po překreslení otevřené. Tlačítko mezi řádky `fold()` má třídu `fold-action`, aby vypadalo stejně.
 - Všechno začíná u levého okraje, i přihlášení, registrace a prázdné stavy. Na střed je jen text na tlačítku a číslo v malém políčku.
 - Počet, který na člověka čeká, dej do zkoseného štítku (`todo()`, v `section()` volba `waiting`). Počet pro informaci je obyčejné šedé číslo (`count()`).

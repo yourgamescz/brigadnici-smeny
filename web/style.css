@@ -86,6 +86,12 @@ input[type=checkbox]{flex:none;width:22px;height:22px;min-height:0;margin:0;acce
 .choice label{display:flex;align-items:center;gap:10px;min-height:44px;margin:0!important;padding:0 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--page);font-size:1rem;color:var(--text);cursor:pointer}
 .choice label:has(:checked){border-color:var(--accent)}
 .choice input{flex:none;width:20px;height:20px;min-height:0;margin:0;accent-color:var(--accent)}
+/* A switch is slanted like the cells, what is on is green. */
+.switch{display:flex;align-items:center;gap:16px;min-height:60px;padding:9px 0;border-top:1px solid var(--line);font-size:1rem;color:var(--text);cursor:pointer}
+.switch input{position:relative;flex:none;width:46px;height:24px;margin:0 4px;border:0;border-radius:3px;appearance:none;background:rgb(255 255 255/.17);transform:skewX(-22deg);transition:background-color .15s;cursor:pointer}
+.switch input::after{content:"";position:absolute;inset:3px 25px 3px 3px;border-radius:2px;background:var(--text);transition:translate .15s}
+.switch input:checked{background:var(--accent)}
+.switch input:checked::after{background:var(--on-accent);translate:22px}
 button{font-weight:600;transition:background-color .15s,color .15s}
 button,summary{cursor:pointer}
 button:hover{background:var(--hover)}
@@ -160,8 +166,8 @@ i.over{color:var(--text)}
 .who .chevron{width:16px;color:var(--muted)}
 #account-menu{position:absolute;right:0;top:calc(100% + 8px);width:260px;max-width:calc(100vw - 2*var(--gutter));padding:8px;border-radius:var(--radius-big);background:var(--raised);box-shadow:0 12px 32px #0007}
 #account-menu p{margin:0;padding:6px 10px 10px;overflow-wrap:anywhere}
-#account-menu button{display:block;width:100%;padding:10px;background:none;text-align:left}
-#account-menu button:hover{background:var(--hover)}
+#account-menu :is(button,a:not([hidden])){display:block;width:100%;min-height:44px;padding:10px;border:0;border-radius:var(--radius);background:none;color:var(--text);font-weight:600;text-align:left;text-decoration:none}
+#account-menu :is(button,a):hover{background:var(--hover)}
 
 /* Tabs: in the bar on a wide screen, at the bottom on a phone */
 .tabs{position:fixed;z-index:11;left:50%;top:0;translate:-50% 0;display:flex;height:var(--bar)}
@@ -322,7 +328,7 @@ dd{margin:0;font-weight:600}
 .legend .meter i{flex:none;width:8px}
 
 /* Worker */
-.worker-page:is(.view-cas,.view-hodiny){max-width:680px;margin-inline:auto}
+.worker-page:is(.view-cas,.view-hodiny),.view-profil{max-width:680px;margin-inline:auto}
 .next-shift>*{margin-bottom:0}
 .next-shift h2{margin-top:6px;font-size:1.25rem}
 :is(.next-shift,.day-detail,.manager-detail) h2::first-letter{text-transform:uppercase}

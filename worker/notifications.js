@@ -29,11 +29,21 @@ function countLabel(count, forms) {
   return count + " " + forms[count === 1 ? 0 : count < 5 ? 1 : 2];
 }
 
-const managerEmails = plan => plan.members.filter(person => person.active && person.role === "manager").map(person => person.email);
-function workerEmails(env, plan, worker) {
-  const member = env.STAFF_LOGIN_ENABLED === "yes" && plan.members.find(person => person.id === worker);
-  return member ? [member.email] : [];
+// What people can turn off in their profile, web/shared.js has the texts. The rest always arrives: a shift changed
+// or cancelled by the manager comes as a surprise and nobody would look for it.
+const optionalNotices = {
+  manager:["availability","offer","absence","registration"],
+  worker:["confirmation","decision"]
+};
+const managersOf = plan => plan.members.filter(person => person.active && person.role === "manager");
+// "off" says that nobody gets the message because they do not want it, which is not a failure.
+function addressed(plan, people, notice) {
+  const wanting = people.filter(person => !person.muted.includes(notice));
+  return {to:wanting.map(person => person.email), off:people.length > 0 && !wanting.length, replyTo:managersOf(plan)[0]?.email};
 }
+const toManagers = (plan, notice) => addressed(plan, managersOf(plan), notice);
+const toWorker = (env, plan, worker, notice) =>
+  addressed(plan, env.STAFF_LOGIN_ENABLED === "yes" ? plan.members.filter(person => person.id === worker) : [], notice);
 
 function availabilityMail(env, plan, items) {
   const first = items[0];
@@ -41,7 +51,7 @@ function availabilityMail(env, plan, items) {
   if (!link) return "failed";
   const {name} = plan.members.find(person => person.id === first.worker);
   const label = items.length === 1 ? noticeSlot(first) : countLabel(items.length, ["den", "dny", "dní"]);
-  return sendNotice(env, {to:managerEmails(plan), replyTo:managerEmails(plan)[0]}, "schedule/" + first.id,
+  return sendNotice(env, toManagers(plan, "availability"), "schedule/" + first.id,
     "YourGames · Vedoucí · Nová žádost o směnu · " + label,
     name + " žádá o směnu.\n\n" + items.map(noticeSlot).join("\n") +
     "\n\nZkontrolovat žádost\n" + link);
@@ -53,9 +63,28 @@ function absenceMail(env, plan, shift, request, revision) {
   const {goal, count} = dayCoverage(plan, shift.day);
   const {name} = plan.members.find(person => person.id === shift.worker);
   const title = (request.urgent ? "Urgentní · " : "") + "Žádost o zrušení směny";
-  return sendNotice(env, {to:managerEmails(plan), replyTo:managerEmails(plan)[0]}, "absence/" + shift.id + "/" + revision,
+  return sendNotice(env, toManagers(plan, "absence"), "absence/" + shift.id + "/" + revision,
     "YourGames · " + title + " · " + noticeSlot(shift),
     `Žádost čeká na tvoje rozhodnutí. Směna je stále obsazená.\nBrigádník: ${name}\nObsazenost dne: ${count}/${goal}\nDůvod: ${request.reason}\n\nOtevřít žádost a rozhodnout\n${link}`);
+}
+
+function offerMail(env, plan, request) {
+  const link = applicationLink(env, {pohled:"vedouci", den:request.day, vypadek:request.shift});
+  if (!link) return "failed";
+  const {name} = plan.members.find(person => person.id === request.worker);
+  return sendNotice(env, toManagers(plan, "offer"), "offer/" + request.id,
+    "YourGames · Vedoucí · Zájem o volnou směnu · " + noticeSlot(request),
+    `${name} má zájem o volnou směnu.\n\n${noticeSlot(request)}\n\nOtevřít směnu a rozhodnout\n${link}`);
+}
+
+function decisionMail(env, plan, request) {
+  const link = applicationLink(env, {pohled:"brigadnik", den:request.day});
+  if (!link) return "failed";
+  const approved = request.status === "approved";
+  return sendNotice(env, toWorker(env, plan, request.worker, "decision"), "decision/" + request.id,
+    `YourGames · Brigádník · Zrušení směny ${approved ? "schváleno" : "zamítnuto"} · ${noticeSlot(request)}`,
+    (approved ? "Vedoucí schválil zrušení směny. Už na ni nechoď." : "Vedoucí žádost o zrušení zamítl. Směna platí a máš na ni přijít.") +
+    "\n\n" + noticeSlot(request) + "\n\nOtevřít moje směny\n" + link);
 }
 
 async function confirmationMail(env, plan, shifts, keyPrefix="schedule/") {
@@ -64,7 +93,7 @@ async function confirmationMail(env, plan, shifts, keyPrefix="schedule/") {
     if (!byWorker.has(shift.worker)) byWorker.set(shift.worker, []);
     byWorker.get(shift.worker).push(shift);
   }
-  let result = "sent";
+  const results = [];
   for (const [worker, items] of byWorker) {
     const first = items[0];
     const link = applicationLink(env, {pohled:"brigadnik", den:first.day});
@@ -74,12 +103,11 @@ async function confirmationMail(env, plan, shifts, keyPrefix="schedule/") {
     const title = plural ? "Potvrzené směny" : "Potvrzená směna";
     const intro = plural ? "Vedoucí ti potvrdil tyto směny." : "Vedoucí ti potvrdil směnu.";
     const rows = items.map(s => noticeSlot(s) + " · " + (dutyNames[s.duty] || dutyNames.packing));
-    const status = await sendNotice(env, {to:workerEmails(env, plan, worker), replyTo:managerEmails(plan)[0]}, keyPrefix + first.id,
+    results.push(await sendNotice(env, toWorker(env, plan, worker, "confirmation"), keyPrefix + first.id,
       "YourGames · Brigádník · " + title + " · " + label,
-      intro + "\n\n" + rows.join("\n") + "\n\nOtevřít moje směny\n" + link);
-    if (status !== "sent") result = "failed";
+      intro + "\n\n" + rows.join("\n") + "\n\nOtevřít moje směny\n" + link));
   }
-  return result;
+  return ["failed","sent","off"].find(status => results.includes(status));
 }
 
 function shiftDescription(shift) {
@@ -89,17 +117,17 @@ function rescheduleMail(env,plan,shift,revision) {
   const {before,after}=shift.changes.at(-1);
   const link=applicationLink(env,{pohled:"brigadnik",den:shift.day});
   if(!link)return "failed";
-  return sendNotice(env,{to:workerEmails(env,plan,shift.worker),replyTo:managerEmails(plan)[0]},"reschedule/"+shift.id+"/"+revision,"YourGames · Změna směny",
+  return sendNotice(env,toWorker(env,plan,shift.worker),"reschedule/"+shift.id+"/"+revision,"YourGames · Změna směny",
     "Původní směna: "+shiftDescription(before)+"\nNová směna: "+shiftDescription(after)+"\n\n"+link);
 }
 function cancellationMail(env,plan,record) {
   const link=applicationLink(env,{pohled:"brigadnik",den:record.day});
   if(!link)return "failed";
-  return sendNotice(env,{to:workerEmails(env,plan,record.worker),replyTo:managerEmails(plan)[0]},"manager-cancel/"+record.id,"YourGames · Směna zrušena",
+  return sendNotice(env,toWorker(env,plan,record.worker),"manager-cancel/"+record.id,"YourGames · Směna zrušena",
     "Vedoucí zrušil směnu "+shiftDescription(record)+".\nDůvod: "+record.reason+"\n\n"+link);
 }
 
-function notifyRegistration(env,{id,approved,to,replyTo},trial=false) {
+function notifyRegistration(env,{id,approved,...people},trial=false) {
   const params={pohled:approved?"brigadnik":"vedouci"};
   if(trial)params.test="1";
   const link=applicationLink(env,params);
@@ -108,12 +136,13 @@ function notifyRegistration(env,{id,approved,to,replyTo},trial=false) {
   const intro=trial && approved ? "Zkušební registrace je schválená. Otevři odkaz a zkontroluj výsledek." : approved
     ? "Vedoucí schválil tvoji registraci. Otevři rozpis a zadej, kdy můžeš na směnu."
     : "V rozpisu směn čeká nová žádost o registraci. Po přihlášení ji můžeš schválit nebo zamítnout.";
-  return sendNotice(env,{to,replyTo},"registration/"+(approved?"approved/":"requested/")+id,
+  return sendNotice(env,people,"registration/"+(approved?"approved/":"requested/")+id,
     trial?"[Test] "+subject:subject,(trial?"Soukromá zkouška bez změn v rozpisu.\n\n":"")+intro+"\n\n"+(approved?"Otevřít moje směny":"Otevřít žádosti o registraci")+"\n"+link);
 }
 
 // Sends one message to each address. A failure is only logged, the change itself is already stored.
-async function sendNotice(env,{to,replyTo},key,subject,text) {
+async function sendNotice(env,{to,replyTo,off},key,subject,text) {
+  if(off) return "off";
   const kind="e-mail se neodeslal · "+key.split("/")[0];
   if(!to.length) logError(kind,"chybí příjemce");
   const results=await Promise.allSettled(to.map((address,index)=>

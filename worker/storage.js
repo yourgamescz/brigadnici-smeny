@@ -36,8 +36,10 @@ const slotFrom = row => ({day:row.day, start:row.start_minute, end:row.end_minut
 const recordTables = {
   members:{
     table:"members",
-    toRow:p => ({id:p.id, name:p.name, email:p.email, role:p.role, team:p.group, hourly_rate:p.hourlyRate, active:Number(p.active), version:p.version}),
-    fromRow:r => ({id:r.id, name:r.name, email:r.email, role:r.role, group:r.team, hourlyRate:r.hourly_rate, active:Boolean(r.active), version:r.version}),
+    toRow:p => ({id:p.id, name:p.name, email:p.email, role:p.role, team:p.group, hourly_rate:p.hourlyRate, active:Number(p.active), version:p.version,
+      muted:p.muted.join(" ")}),
+    fromRow:r => ({id:r.id, name:r.name, email:r.email, role:r.role, group:r.team, hourlyRate:r.hourly_rate, active:Boolean(r.active), version:r.version,
+      muted:r.muted.split(" ").filter(Boolean)}),
     children:{
       field:"rateHistory", table:"member_rates", parent:"member_id", order:"from_day",
       toRow:({from, rate}) => ({from_day:from, rate}),

@@ -544,6 +544,6 @@ function peoplePage() {
 
 function managerPage() {
   if(onlyLooks()) return `<div class="view-kalendar">${calendarPage()}</div>`;
-  const page={prehled:overviewPage,kalendar:calendarPage,hodiny:hoursPage,lide:peoplePage}[tab]();
+  const page={prehled:overviewPage,kalendar:calendarPage,hodiny:hoursPage,lide:peoplePage,profil:profilePage}[tab]();
   return `${tabBar(tab,queueSize(queues()),"Čeká na vyřízení")}<div class="view-${tab}">${page}</div>`;
 }

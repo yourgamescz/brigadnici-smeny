@@ -6,13 +6,13 @@ const syncLabel = document.querySelector("#sync");
 const query = new URLSearchParams(location.search);
 const workerView = query.get("pohled") === "brigadnik";
 
-// Each role has its own tabs. "cas" is the second step of adding shifts, so it has no button.
+// Each role has its own tabs. "cas" is the second step of adding shifts and "profil" opens from the account menu, so they have no button.
 const tabs = workerView
   ? {smeny:["Moje směny","home"], pridat:["Přidat směny","add"], hodiny:["Hodiny","clock"]}
   : {prehled:["Přehled","tasks"], kalendar:["Kalendář","calendar"], hodiny:["Hodiny","clock"], lide:["Lidé","people"]};
 function tabFrom(search) {
   const params = new URLSearchParams(search), part = params.get("cast");
-  if (Object.hasOwn(tabs,part) || workerView && part === "cas") return part;
+  if (Object.hasOwn(tabs,part) || part === "profil" || workerView && part === "cas") return part;
   // The e-mail about a cancellation leads to one shift, which is in the calendar.
   return !workerView && params.has("vypadek") ? "kalendar" : Object.keys(tabs)[0];
 }
@@ -188,6 +188,29 @@ const section = (title,lines,{key="",style="",id="",waiting=false}={}) => lines.
 function duo(left,right,style="") {
   const columns = [left,right].map(parts=>parts.join("")).filter(Boolean);
   return `<div class="duo ${columns.length>1?style:"single"}">${columns.map(part=>`<div>${part}</div>`).join("")}</div>`;
+}
+
+/* Můj profil */
+
+// E-mails which can be turned off, the server has the same list in optionalNotices.
+const noticeTexts = workerView ? {
+  confirmation:["Potvrzené směny","Vedoucí ti potvrdí směnu nebo náhradu."],
+  decision:["Rozhodnutí o zrušení směny","Vedoucí schválí, nebo zamítne tvoji žádost o zrušení."]
+} : {
+  availability:["Žádosti o směny","Brigádník napíše, kdy může přijít."],
+  offer:["Zájem o volnou směnu","Brigádník se přihlásí na směnu, která je volná."],
+  absence:["Žádosti o zrušení směny","Brigádník nemůže přijít, třeba i na poslední chvíli."],
+  registration:["Nové registrace","Někdo se zaregistruje a čeká na schválení."]
+};
+function profilePage() {
+  // The name and the address come with the account in the top bar.
+  const {name,email} = window.account||{};
+  const notice = ([key,[title,text]]) => `<label class="switch"><span class="line-text"><strong>${title}</strong><small>${text}</small></span>
+    <input type="checkbox" role="switch" data-notice="${key}" ${state.muted?.includes(key)?"":"checked"}></label>`;
+  return `<h1>Můj profil</h1>
+    <section class="panel"><h2>${escapeText(name||email)}</h2><p>${name?escapeText(email)+" · ":""}${roleNames[state.role]}</p></section>
+    <section class="panel"><h2>Které e-maily mi mají chodit</h2>${Object.entries(noticeTexts).map(notice).join("")}
+      <p class="hint">Co vypneš, uvidíš dál v záložce ${workerView?"Moje směny":"Přehled"}. Vždycky ti přijde přihlašovací kód${workerView?" a zpráva, že vedoucí tvoji směnu změnil nebo zrušil":""}.</p></section>`;
 }
 
 // The same choice is written in register.html.

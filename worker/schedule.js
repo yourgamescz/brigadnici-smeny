@@ -1,5 +1,5 @@
-const workerActions = ["availability","editAvailability","withdraw","requestOffer","withdrawOffer","accept","absence","actual","clearActual"];
-const managerActions = [...teamActions,"approveRegistration","rejectRegistration","rotateInvite","closeMonth","reopenMonth","exportHours",
+const workerActions = ["setNotice","availability","editAvailability","withdraw","requestOffer","withdrawOffer","accept","absence","actual","clearActual"];
+const managerActions = ["setNotice",...teamActions,"approveRegistration","rejectRegistration","rotateInvite","closeMonth","reopenMonth","exportHours",
   "grantCancellation","denyCancellation","weekCapacity","dayCapacity","resetCapacity","setDayClosed","approveHours","reopenHours","replace",
   "approve","shift","setDuty","reschedule","remove","cancelShift","resendCancellation","noShow","actual","clearActual"];
 
@@ -70,6 +70,7 @@ function handle(env, plan, actor, data, revision, changedAt) {
   if (outdated(data,revision,changedAt)) return stale();
   if (!actor.manager && !ownsRecord(plan,actor,data)) return forbidden();
 
+  if (data.action === "setNotice") return setNotice(user,data);
   if (data.action === "resendCancellation") {
     const record = plan.outcomes.find(item => item.id === data.id && item.kind === "managerCanceled" && item.reason);
     if (!record) return reply({error:"Zrušená směna nebyla nalezena."},404);
@@ -92,6 +93,13 @@ function handle(env, plan, actor, data, revision, changedAt) {
   return result;
 }
 
+// Everybody decides only about their own e-mails.
+function setNotice(user, {notice,on}) {
+  if (!optionalNotices[user.role].includes(notice) || typeof on !== "boolean") return invalid("Tenhle e-mail vypnout nejde.");
+  user.muted = [...user.muted.filter(name => name !== notice),...on ? [] : [notice]];
+  return {};
+}
+
 function register(env, plan, actor, data, revision) {
   if (!canApply(env,plan,actor) || data.action !== "register" || "email" in data || "id" in data) return forbidden();
   if (plan.registrations.some(request => request.email === actor.applicant)) return waitingRoom(plan,actor,revision);
@@ -100,7 +108,7 @@ function register(env, plan, actor, data, revision) {
   if (!validGroup(data.group)) return invalid("Vyber, jestli jsi holka, nebo kluk.");
   const request = {id:crypto.randomUUID(),name,email:actor.applicant,group:data.group};
   plan.registrations.push(request);
-  return {notify:() => notifyRegistration(env,{id:request.id,approved:false,to:managerEmails(plan),replyTo:managerEmails(plan)[0]})};
+  return {notify:() => notifyRegistration(env,{id:request.id,approved:false,...toManagers(plan,"registration")})};
 }
 
 function completeProfile(member, data) {
@@ -125,7 +133,7 @@ function decideRegistration(env, plan, actor, {action,id}) {
   const [{name,email,group}] = plan.registrations.splice(index,1);
   if (action === "rejectRegistration") return {};
   const error = manage(plan,{action:"addMember",name,email,group},actor);
-  return error ? invalid(error) : {notify:() => notifyRegistration(env,{id,approved:true,to:[email],replyTo:managerEmails(plan)[0]})};
+  return error ? invalid(error) : {notify:() => notifyRegistration(env,{id,approved:true,to:[email],replyTo:managersOf(plan)[0]?.email})};
 }
 
 function addAvailability(env, plan, actor, data) {
@@ -172,6 +180,11 @@ function apply(env, plan, actor, data) {
 
   const shift = plan.shifts.find(item => item.id === id);
   if (action === "reschedule") return {notify:revision => rescheduleMail(env,plan,shift,revision)};
+  if (["requestOffer","accept"].includes(action)) return {notify:() => offerMail(env,plan,plan.offerRequests.at(-1))};
+  if (["grantCancellation","denyCancellation"].includes(action)) {
+    const request = plan.requests.find(item => item.id === data.requestId);
+    return {notify:() => decisionMail(env,plan,request)};
+  }
   if (action === "cancelShift") return {notify:() => cancellationMail(env,plan,plan.outcomes.at(-1))};
   if (action === "absence") return {notify:revision => absenceMail(env,plan,shift,plan.requests.at(-1),revision)};
   if (action === "replace") return {notify:revision => confirmationMail(env,plan,[shift],"replacement/"+revision+"/")};

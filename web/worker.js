@@ -41,7 +41,7 @@ function absenceForm(s) {
   return `<details class="cancel-form"><summary>${icon("cross")}${over?"Nebyl/a jsem tam":"Nemůžu přijít"}</summary>
     <form data-action="absence" data-id="${s.id}">
       <label>${over?"Proč?":"Proč nemůžeš přijít?"}<textarea required maxlength="250" name="note" rows="3" placeholder="Stačí stručně, bez citlivých údajů."></textarea></label>
-      <p class="hint">Důvod dostane vedoucí e-mailem. Směna platí, dokud ji nezruší.</p>
+      <p class="hint">Důvod uvidí vedoucí. Směna platí, dokud ji nezruší.</p>
       <div class="split"><button type="button" data-back="1">Zpět</button><button disabled class="danger request-send">Požádat o zrušení</button></div>
     </form></details>`;
 }
@@ -100,7 +100,7 @@ function myShifts() {
   return `<h1>Moje směny</h1>${duo([
     section(icon("alert")+"Zapiš docházku",missingAttendance().map((s,index)=>line({id:s.id,day:s.day,title:range(s),text:work(s),open:!index,body:attendanceForm(s)+absenceForm(s)})),{style:"urgent",waiting:true}),
     next?nextShiftPanel(next):emptyState(ownShifts().length?"Další potvrzenou směnu zatím nemáš":"Zatím nemáš potvrzenou směnu",
-      waiting.length?"Žádosti čekají na vedoucího. Jakmile je potvrdí, přijde ti e-mail.":"Vyber dny, kdy můžeš přijít. Vedoucí ti je potvrdí.",
+      waiting.length?`Žádosti čekají na vedoucího. Jakmile je potvrdí, ${state.muted?.includes("confirmation")?"objeví se tady":"přijde ti e-mail"}.`:"Vyber dny, kdy můžeš přijít. Vedoucí ti je potvrdí.",
       `<button type="button" class="primary" data-tab="pridat">${icon("add")}Přidat směny</button>`)
   ],[
     monthGlance(),
@@ -299,6 +299,6 @@ function workedHours() {
 
 function workerPage() {
   if(tab==="cas" && !draft.size) tab="pridat";
-  const page = {smeny:myShifts,pridat:addShifts,cas:chooseTimes,hodiny:workedHours}[tab]();
+  const page = {smeny:myShifts,pridat:addShifts,cas:chooseTimes,hodiny:workedHours,profil:profilePage}[tab]();
   return `${tabBar(tab==="cas"?"pridat":tab,missingAttendance().length,"Chybí docházka")}<div class="worker-page view-${tab}">${page}</div>`;
 }

@@ -88,7 +88,7 @@ function manage(plan,data,actor) {
     rateHistory.sort((a,b)=>a.from.localeCompare(b.from));
   }
   const latest=rateHistory.length?rateHistory.at(-1).rate:rate;
-  if(data.action==="addMember") members.push({id:crypto.randomUUID(),name,email,role,group,hourlyRate:latest,rateHistory,active:true,version:1});
+  if(data.action==="addMember") members.push({id:crypto.randomUUID(),name,email,role,group,hourlyRate:latest,rateHistory,active:true,version:1,muted:[]});
   else {
     if(person.email!==email || person.role!==role) person.version++;
     Object.assign(person,{name,email,role,group,hourlyRate:latest,rateHistory});
@@ -231,7 +231,8 @@ function project(plan,actor) {
     for(const month of new Set(plannableDays(plan).map(day=>day.slice(0,7)))) {
       reports[month]=plan.closed[month]?.report||monthlyReport(plan,month);
     }
-    return {...plan,reports,replacements,role:"manager",account:actor.account};
+    return {...plan,reports,replacements,role:"manager",account:actor.account,
+      muted:plan.members.find(person=>person.id===actor.account).muted};
   }
   const own = record => record.worker === actor.id;
   const now = pragueNow();
@@ -257,7 +258,8 @@ function project(plan,actor) {
   return {
     role:"worker", firstDay:plan.firstDay, lastDay:plan.lastDay,
     closed:Object.fromEntries(Object.keys(plan.closed).map(m => [m,true])),
-    availability:plan.availability.filter(own), shifts, crew, ownOutcomes, offerRequests
+    availability:plan.availability.filter(own), shifts, crew, ownOutcomes, offerRequests,
+    muted:plan.members.find(person => person.id === actor.id).muted
   };
 }
 

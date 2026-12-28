@@ -40,7 +40,7 @@ function drawTrial(result) {
 }
 
 // Unsaved work survives a change made by someone else. Saving stops only when both touched the same record.
-const typing = () => Boolean(document.activeElement?.matches?.("#view input, #view select, #view textarea"));
+const typing = () => Boolean(document.activeElement?.matches?.("#view input:not([data-notice]), #view select, #view textarea"));
 const refreshButton = document.querySelector("#refresh-schedule");
 function showRemoteChange(conflict) {
   remoteChange = true;
@@ -62,18 +62,19 @@ feedback?.addEventListener?.("click",() => message(""));
 // What to say after a change is saved.
 function announce(data,result) {
   const {action} = data, sent = result.notification==="sent";
+  const mail = sent?" E-mail byl předán k odeslání.":result.notification==="off"?" Brigádník má tenhle e-mail vypnutý.":"";
   if(action==="approveRegistration") return message("Registrace schválena. "+(sent?"Potvrzení bylo předáno k odeslání.":"Odeslání e-mailu brigádníkovi se nepodařilo ověřit."),!sent);
   if(result.notification==="failed") return message("Uloženo. Odeslání upozornění se nepodařilo ověřit.",true);
   const texts = {
     absence:"Žádost odeslána vedoucímu. Směna zatím platí.",
-    grantCancellation:data.offer===false?"Směna zrušena bez náhrady.":"Zrušení schváleno. Směna je volná.",
-    denyCancellation:"Žádost zamítnuta. Směna zůstává potvrzená.",
-    replace:"Směna je obsazená. Potvrzení bylo předáno k odeslání.",
+    grantCancellation:(data.offer===false?"Směna zrušena bez náhrady.":"Zrušení schváleno. Směna je volná.")+mail,
+    denyCancellation:"Žádost zamítnuta. Směna zůstává potvrzená."+mail,
+    replace:"Směna je obsazená."+mail,
     requestOffer:"Žádost o volnou směnu čeká na potvrzení vedoucím.",
     withdrawOffer:"Žádost o volnou směnu byla stažena.",
     withdraw:"Žádost je stažená.",
     availability:"Odesláno. Teď čekáš na potvrzení od vedoucího.",
-    approve:"Potvrzeno · "+data.entries?.length+". Souhrnný e-mail byl předán k odeslání.",
+    approve:"Potvrzeno · "+data.entries?.length+"."+mail,
     closeMonth:"Měsíc uzavřen. Výkaz a docházka jsou zamčené.",
     reopenMonth:"Měsíc otevřen. Výkaz je opět předběžný.",
     approveHours:"Docházka schválena a uzamčena.",
@@ -89,18 +90,16 @@ function announce(data,result) {
     archive:"Přesunuto do archivu.",
     restore:"Obnoveno z archivu.",
     deleteMember:"Smazáno.",
-    shift:data.id?"Směna potvrzena.":"Volná směna přidána.",
+    shift:data.id?"Směna potvrzena."+mail:"Volná směna přidána.",
+    reschedule:"Termín směny změněn."+mail,
+    cancelShift:"Směna zrušena."+mail,
+    setNotice:data.on?"Zapnuto. Tenhle e-mail ti bude chodit.":"Vypnuto. Tenhle e-mail ti už nepřijde.",
     remove:"Volná směna zrušena.",
     setDuty:"Činnost změněna.",
     noShow:"Zapsáno jako Nedorazil.",
     clearActual:"Docházka smazána.",
     setDayClosed:data.closed?"Den je zavřený pro nové směny.":"Den je znovu otevřený.",
-    editAvailability:"Čas změněn.",
-    ...sent?{
-      reschedule:"Termín směny změněn. E-mail byl předán k odeslání.",
-      cancelShift:"Směna zrušena. E-mail byl předán k odeslání.",
-      shift:"Směna potvrzena. E-mail pro brigádníka byl předán k odeslání."
-    }:{}
+    editAvailability:"Čas změněn."
   };
   message(texts[action]||"Uloženo.");
 }
@@ -218,7 +217,7 @@ async function sync(data,{applyRemote=false}={}) {
         message("");
         const gap=query.get("vypadek");
         if(gap && !workerView) {
-          if(result.shifts.some(s=>s.id===gap && (s.absent || s.pending))) focusGap(gap);
+          if(result.shifts.some(s=>s.id===gap && (s.status==="open" || s.pending))) focusGap(gap);
           else message("Žádost už není otevřená.");
         }
       }
@@ -242,7 +241,7 @@ view.addEventListener("toggle",({target})=>{
 },true);
 
 function updateTime({target}) {
-  if(target.closest(".month-switch")) return;
+  if(target.closest(".month-switch") || target.dataset?.notice) return;
   if(target.name==="note") {
     target.form.querySelector(".request-send").disabled=!target.value.trim();
     dirty=true;
@@ -290,6 +289,7 @@ view.addEventListener("change",event=>{
   const {target}=event;
   if(target.matches("select[data-month]")) openMonth(target.value);
   else if(target.matches("select[data-hours]")) openHours(target.value);
+  else if(target.dataset?.notice) switchNotice(target);
   else updateTime(event);
 });
 
@@ -351,6 +351,15 @@ function focusGap(id) {
   target.tabIndex=-1;
   target.focus({preventScroll:true});
 }
+// The link in the account menu, without loading the page again. The name may arrive later than the roster.
+document.querySelector("#profile-link")?.addEventListener?.("click",event=>{
+  if(!state?.shifts || onlyLooks()) return;
+  event.preventDefault();
+  openTab("profil");
+});
+window.accountLoaded = () => {
+  if(tab==="profil" && state?.shifts && !dirty) draw();
+};
 window.addEventListener("popstate",()=>{
   if(!state?.shifts) return;
   const day=new URLSearchParams(location.search).get("den");
@@ -399,6 +408,13 @@ function applyToSelected(form) {
     e.duty=duty;
   }
   draw();
+}
+// The switch is drawn again, so it always shows what is really saved.
+async function switchNotice({dataset:{notice},checked}) {
+  await save({action:"setNotice",notice,on:checked});
+  if(tab!=="profil") return;
+  draw();
+  refocus(`[data-notice="${notice}"]`);
 }
 function copyInvite() {
   const input=view.querySelector("#invite-link");
