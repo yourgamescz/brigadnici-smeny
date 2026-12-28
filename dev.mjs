@@ -61,4 +61,4 @@ async function handle(request) {
 createServer((req, res) => {
   if (req.headers.host !== "localhost:" + port) return res.writeHead(302, { Location: origin }).end();
   return respond(req, res, { origin, handle });
-}).listen(port, "localhost", () => console.log(`Rozpis směn: ${origin}, e-maily se ${deliver ? "opravdu posílají" : "jen vypisují sem"}`));
+}).listen(port, "localhost", () => console.log(`Rozpis Směn: ${origin}, e-maily se ${deliver ? "opravdu posílají" : "jen vypisují sem"}`));

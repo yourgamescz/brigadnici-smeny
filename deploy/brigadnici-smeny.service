@@ -1,5 +1,5 @@
 [Unit]
-Description=YourGames · Rozpis směn
+Description=YourGames · Rozpis Směn
 Wants=network-online.target
 After=network-online.target
 

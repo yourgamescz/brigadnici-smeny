@@ -38,7 +38,7 @@ function messageHtml(env, {title,lead,code,shifts=[],details=[],after,action,pro
 <table ${table} bgcolor="#2a2f33" style="max-width:560px;background:#2a2f33;border-radius:8px;font-family:Barlow,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;text-align:left">
 <tr><td style="padding:12px 20px;border-bottom:1px solid #40474e"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
 ${home ? `<td style="padding:0 10px 0 0"><img src="${home}ikona-192.png" alt="" width="48" height="48" style="display:block;border:0"></td>` : ""}
-<td style="color:#f4f6f7;font-size:19px;font-style:italic;font-weight:800;line-height:1.2">Rozpis směn<br><span style="color:#b3bcc3;font-size:13px;font-style:normal;font-weight:400">YourGames.cz</span></td></tr></table></td></tr>
+<td style="color:#f4f6f7;font-size:19px;font-style:italic;font-weight:800;line-height:1.2">Rozpis Směn<br><span style="color:#b3bcc3;font-size:13px;font-style:normal;font-weight:400">YourGames.cz</span></td></tr></table></td></tr>
 <tr><td style="padding:22px 20px 12px;word-break:break-word"><table ${table}>
 ${row("padding:0 0 8px;color:#f4f6f7;font-size:22px;font-weight:600;line-height:1.3", htmlText(title))}
 ${paragraph(lead)}

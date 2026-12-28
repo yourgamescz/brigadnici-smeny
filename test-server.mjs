@@ -78,7 +78,7 @@ const read = ({ lines }) => {
 };
 const decode = (value) => value.replace(/\n /g, "").replace(/=\?utf-8\?B\?(.*?)\?=/g, (_, part) => Buffer.from(part, "base64").toString());
 const smtp = (port, extra = {}) => createMailer({ smtp: { host: "localhost", port, user: "robot", password: "tajné heslo",
-  from: "YourGames · Rozpis směn <smeny@example.test>", tlsOptions: { ca: certificate.cert }, ...extra } });
+  from: "YourGames · Rozpis Směn <smeny@example.test>", tlsOptions: { ca: certificate.cert }, ...extra } });
 const mail = { to: "petr@example.test", replyTo: "vedouci@example.test", key: "x",
   subject: "YourGames · Brigádník · Potvrzená směna · středa 13. ledna 2027 · 08:00–13:00", text: ".První řádek\n.\nŽluťoučký kůň\n" };
 
@@ -89,7 +89,7 @@ const mail = { to: "petr@example.test", replyTo: "vedouci@example.test", key: "x
     assert.equal(inbox.at(-1).secure, true);
     assert.equal(text, mail.text.replaceAll("\n", "\r\n"));
     assert.ok(decode(headers).includes("Subject: " + mail.subject));
-    assert.ok(decode(headers).includes("From: YourGames · Rozpis směn <smeny@example.test>"));
+    assert.ok(decode(headers).includes("From: YourGames · Rozpis Směn <smeny@example.test>"));
     assert.match(headers, /^To: petr@example\.test$/m);
     assert.match(headers, /^Reply-To: vedouci@example\.test$/m);
     assert.match(headers, /^Date: \w{3}, \d{2} \w{3} \d{4} [\d:]{8} \+0000$/m);

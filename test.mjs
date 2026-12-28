@@ -23,6 +23,7 @@ const wrongMails=[], looks=new Set();
 function checkMail({text,html}) {
   // Both versions say the same and nothing written by people gets into the code of the page. The only picture is the logo.
   assert.doesNotMatch(text+html,/undefined|\bnull\b|NaN|\[object/);
+  assert.match(html,/Rozpis Směn<br>/);
   assert.doesNotMatch(html.replace('<img src="https://rozpis.example.invalid/ikona-192.png" alt=""',""),/<(img|script|b)\b/);
   const plain=html.slice(html.indexOf("<table")).replace(/<!--.*?-->/gs,"").replace(/<a href="([^"]*)"/g,"$1 <a").replace(/<[^>]*>/g," ")
     .replaceAll("&nbsp;"," ").replaceAll("&lt;","<").replaceAll("&gt;",">").replaceAll("&quot;",'"').replaceAll("&amp;","&");
@@ -322,7 +323,7 @@ console.log("29 days across two months, one digest, invalid batches fully reject
 }
 for (const path of ["/","/prihlaseni"]) {
   const page=await (await call(undefined,phone,path)).text();
-  assert.match(page,/<strong>Rozpis směn<\/strong>/);
+  assert.match(page,/<strong>Rozpis Směn<\/strong>/);
   assert.match(page,/src="\/gorila.webp"/);
 }
 const logo=await call(undefined,phone,"/gorila.webp");

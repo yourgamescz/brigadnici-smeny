@@ -1,4 +1,4 @@
-# YourGames · Rozpis směn
+# YourGames · Rozpis Směn
 
 Aplikace pro plánování směn brigádníků, schvalování žádostí, evidenci docházky a měsíční export hodin do Excelu.
 

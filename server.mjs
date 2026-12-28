@@ -40,7 +40,7 @@ const server = createServer((req, res) => {
   }
   return respond(req, res, { origin: config.origin, extra, handle: (request) => worker.fetch(request, env) });
 });
-server.listen(config.port, "127.0.0.1", () => console.log(`Rozpis směn běží na 127.0.0.1:${config.port} pro ${config.origin}`));
+server.listen(config.port, "127.0.0.1", () => console.log(`Rozpis Směn běží na 127.0.0.1:${config.port} pro ${config.origin}`));
 
 const ticking = setInterval(() => worker.tick(env), 60_000);
 
