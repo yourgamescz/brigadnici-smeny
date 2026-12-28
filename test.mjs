@@ -174,7 +174,7 @@ for (const mode of ["vedouci","brigadnik"]) {
 
     // One tap selects a free day. Other days only show their detail and are added with a button.
     run(`state.crew={
-      "2027-01-15":{people:[{name:"Ty",duties:["packing"]},{name:"Test A",duties:["packing"]}],limit:4},
+      "2027-01-15":{people:[{name:"Test D",duties:["labels"]},{name:"Ty",duties:["packing"]},{name:"Test A",duties:["packing"]}],limit:4},
       "2027-01-18":{people:[{name:"Test B",duties:["returns"]}],limit:4},
       "2027-01-19":{people:[{name:"Test C",duties:["packing"]}],limit:1},"2027-01-20":{people:[],limit:4,closed:true}
     };tab="pridat";draw()`);
@@ -192,10 +192,10 @@ for (const mode of ["vedouci","brigadnik"]) {
     assert.match(cell("2027-01-15"),/moje směna, 08:00–13:00".*>8–13</s);
     assert.doesNotMatch(cell("2027-01-20"),/slot/);
     tap({pick:"2027-01-15"});
-    assert.match(view.innerHTML,/Obsazeno <strong>2\/4<\/strong>.*2 volná místa.*<li class="ok">Ty<\/li><li >Test A</s);
+    assert.match(view.innerHTML,/Obsazeno <strong>3\/4<\/strong>.*1 volné místo.*Balení<\/span> 2<.*<li class="ok"><span class="duty".*?<\/span>Ty<\/li><li ><span class="duty".*?<\/span>Test A<\/li><li ><span class="duty" role="img" aria-label="Štítky".*?<\/span>Test D</s);
     assert.equal(run("draft.size"),0);
     tap({pick:"2027-01-18"});
-    assert.match(view.innerHTML,/Obsazeno <strong>1\/4<\/strong>.*3 volná místa.*<li >Test B <small>.*?Vratky/s);
+    assert.match(view.innerHTML,/Obsazeno <strong>1\/4<\/strong>.*3 volná místa.*Vratky<\/span> 1<.*<li ><span class="duty" role="img" aria-label="Vratky".*?<\/span>Test B</s);
     assert.doesNotMatch(view.innerHTML,/Test A/);
     assert.match(view.innerHTML,/Vybráno: 1 den.*Vybrat čas/s);
     tap({pick:"2027-01-18"});
@@ -276,14 +276,17 @@ console.log("29 days across two months, one digest, invalid batches fully reject
     month="2027-01";internalCounters({id:"fixture-a",hourlyRate:170}).monthAlert`),true);
   assert.equal(run(`internalCounters({id:"fixture-a"}).monthAlert`),true);
   assert.equal(run(`internalCounters({id:"fixture-a"}).yearAlert`),false);
-  // People are grouped by what they do, duties without anybody are left out.
+  // An icon before a name says what the person does, those with the same duty stay together. There are no headings.
   run(`selectedDay="2027-01-05";globalThis.grouped=[
-    {id:"packing-shift",day:selectedDay,status:"confirmed",worker:"fixture-a",start:480,end:750},
-    {id:"labels-shift",day:selectedDay,status:"confirmed",worker:"fixture-b",start:480,end:750,duty:"labels"}
+    {id:"labels-shift",day:selectedDay,status:"confirmed",worker:"fixture-b",start:420,end:750,duty:"labels"},
+    {id:"packing-shift",day:selectedDay,status:"confirmed",worker:"fixture-a",start:480,end:750}
   ]`);
-  const dayGroups=run('groupedDayShifts(grouped)');
-  assert.match(dayGroups,/^<h3>.*?Balení<\/span><span class="count">1<.*<article id="shift-packing-shift">.*Štítky<\/span><span class="count">1</s);
-  assert.doesNotMatch(dayGroups,/Vratky<\/span><span class="count">/);
+  const dayGroups=run('dayShifts(grouped,"")');
+  assert.match(dayGroups,/^<article id="shift-packing-shift">.*?aria-label="Balení".*?<span>Test A<.*<article id="shift-labels-shift">.*?aria-label="Štítky".*?<span>Test B</s);
+  assert.doesNotMatch(dayGroups.split('class="line-body"')[0],/<h3>/);
+  assert.match(run('dayPeople(grouped)'),/aria-label="Balení".*Test A.*aria-label="Štítky".*Test B/s);
+  // Only when somebody asks for a shift above them, a heading tells who is confirmed.
+  assert.match(run('dayShifts(grouped,"Zájemci")'),/^<h3>Směny<span class="count">2</);
   for(const id of ["packing","labels"]) assert.ok(dayGroups.includes(`<details class="line " data-keep="shift-${id}-shift"`));
   run("state=original");
   await write(desktop,"approve",{entries:input});

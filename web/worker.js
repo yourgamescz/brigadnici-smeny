@@ -22,16 +22,18 @@ const freePlaces = day => {
   const crew = state.crew?.[day];
   return !crew || crew.closed ? 0 : Math.max(0,crew.limit-crew.people.length,openOffers().filter(onDay(day)).length);
 };
-// How full the day is and who comes. What they do is written only when it is not packing.
+// How full the day is, who comes and what they do.
 function crewPanel(day) {
   const crew = state.crew?.[day];
   if(!crew) return "";
-  const {people,limit,closed} = crew, free = freePlaces(day);
+  const {limit,closed} = crew, free = freePlaces(day);
+  const first = person => Math.min(...person.duties.map(dutyRank));
+  const people = [...crew.people].sort((a,b)=>first(a)-first(b));
   const numbers = closed ? "<p>Tenhle den je zavřeno.</p>" : !limit && !people.length && !free ? "<p>Na tenhle den se směny neplánují.</p>"
     : `<div class="split"><span>${icon("people")}Obsazeno <strong>${people.length}${limit?"/"+limit:""}</strong></span>
       <span class="${free?"ok":"quiet"}">${free?plural(free,"volné místo","volná místa","volných míst"):limit?"Plno":""}</span></div>${limit?places(people.length,limit):""}`;
-  const person = ({name,duties:done}) => `<li ${name==="Ty"?'class="ok"':""}>${escapeText(name)}${done.filter(duty=>duty!=="packing").map(duty=>` <small>${dutyTag(duty)}</small>`).join("")}</li>`;
-  return `<div class="crew">${numbers}${people.length?`<ul class="people">${people.map(person).join("")}</ul>`:""}</div>`;
+  const person = ({name,duties:done}) => `<li ${name==="Ty"?'class="ok"':""}>${done.map(dutyIcon).join("")}${escapeText(name)}</li>`;
+  return `<div class="crew">${numbers}${people.length?`<p class="facts">${dutyCounts(people.map(({duties:done})=>done))}</p><ul class="people">${people.map(person).join("")}</ul>`:""}</div>`;
 }
 
 function absenceForm(s) {

@@ -122,9 +122,14 @@ summary::-webkit-details-marker{display:none}
 i.on{color:var(--accent)}
 i.free{color:rgb(255 255 255/.17)}
 i.over{color:var(--text)}
-/* A long name continues under its beginning, not under the mark. */
-.name{display:inline-flex;align-items:baseline}
-.name::before{content:"";flex:none;width:5px;height:.75em;margin-right:7px;background:var(--group,var(--faint));transform:skewX(-22deg)}
+/* What the person does, the name and a mark of the group. In a legend the mark comes first. */
+.name,.group{position:relative;display:inline-flex;align-items:baseline}
+.name:not(.nobody)>:last-child::after,.day-people .name::after,.group::before{content:"";flex:none;width:5px;height:.75em;background:var(--group,var(--faint));transform:skewX(-22deg)}
+.group::before{margin-right:7px}
+/* The mark follows the last word, also when a long name takes two lines. */
+.name:not(.nobody)>:last-child{padding-right:13px}
+.name:not(.nobody)>:last-child::after{position:absolute;margin:.34em 0 0 8px}
+.duty{flex:none}
 .girls{--group:var(--girls)}
 .boys{--group:var(--boys)}
 
@@ -214,8 +219,8 @@ button.line>.line-main>.icon:last-child{margin:0;color:var(--faint)}
 .line-text{flex:1;min-width:0;line-height:1.35}
 .line-text strong,.line-text small,.line-time small{display:block}
 .line-text small,.line-time small{color:var(--muted)}
-/* The line under a name starts where the name does, not under its mark. */
-.line-text:has(.name) small{padding-left:12px}
+/* The line under a name starts where the name does, not under its icon. */
+.line-text:has(.duty) small{padding-left:24px}
 .line-time{flex:none;text-align:right;line-height:1.35}
 .line>summary::after{margin-left:0!important}
 .line-body{padding:2px 0 18px}
@@ -247,7 +252,7 @@ a.fold-action{border-style:solid;color:var(--text);text-decoration:none}
 .quick>.line>summary{position:relative;padding-right:154px}
 .quick>.line>summary::after{position:absolute;top:28px;right:0}
 .quick>button{position:absolute;top:9px;right:28px;min-height:42px}
-.quick .icon{margin-right:.3em}
+.quick>button .icon{margin-right:.3em}
 .quick:has(>.line[open])>button{display:none}
 dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 18px;margin:0}
 dt{color:var(--muted)}
@@ -293,8 +298,9 @@ dd{margin:0;font-weight:600}
 .flag .icon{flex:none;margin-top:.15em}
 .day-people{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
 .day-people .name{display:flex;align-items:center}
-.day-people .name>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.day-people .icon{flex:none;margin:0 0 0 .3em}
+.day-people .name>:last-child{padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.day-people .name>:last-child::after{display:none}
+.day-people .name::after{margin-left:8px}
 .day.off,.day.off:hover{background:none}
 .day.off{min-height:40px;color:var(--faint)}
 .day.off .day-top{flex-wrap:wrap;gap:0 4px}
@@ -319,7 +325,8 @@ dd{margin:0;font-weight:600}
 .crew{margin-bottom:12px}
 .crew .meter{margin-top:8px}
 .crew .meter i{max-width:none;height:10px}
-.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:4px 14px;margin:8px 0 0;padding:0;list-style:none;line-height:1.35;color:var(--muted)}
+.crew .facts{margin:12px 0 10px}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:4px 14px;margin:8px 0 0;padding:0;list-style:none;line-height:1.35}
 .people .ok{font-weight:600;color:var(--accent)}
 .day-detail .line+.crew{padding-top:14px;border-top:1px solid var(--line)}
 .cancel-form>summary{width:max-content;padding:10px 0;color:var(--red)}
@@ -368,10 +375,9 @@ dd{margin:0;font-weight:600}
 .manager-detail h2{outline:0}
 .manager-detail>.meter{margin:8px 0 12px}
 .manager-detail>.meter i{max-width:none;height:10px}
-.manager-detail .facts{font-size:.9rem;color:var(--muted)}
+.manager-detail .facts,.crew .facts{font-size:.9rem;color:var(--muted)}
 .manager-detail article:focus{outline:2px solid var(--amber-line);outline-offset:4px;border-radius:2px}
 .view-prehled .week{align-items:stretch}
-.week+*{margin-top:0}
 .view-prehled>.panel{margin-bottom:var(--gap)}
 .approval{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;margin:0;padding:14px 0;border-top:1px solid var(--line)}
 .approval .fields,.approval>[role=status]{grid-column:1/-1}
@@ -504,7 +510,7 @@ tfoot :is(th,td){font-weight:600}
   .page-head .month-switch label .icon{left:-4px;width:13px}
   .page-head .month-switch select{padding-inline:10px;font-size:1rem}
   .date{width:46px}
-  .quick>.line>summary{padding-right:112px}
+  .quick>.line>summary{padding-right:122px}
   .people-table,.people-table tbody{display:block}
   .people-table thead{display:none}
   .people-table tr{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px 6px;padding:14px 0;border-top:1px solid var(--line)}

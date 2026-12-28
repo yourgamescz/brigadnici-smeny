@@ -92,8 +92,9 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 - Stav u záznamu piš jen tehdy, když se liší od toho, co říká nadpis. Běžná potvrzená směna ani docházka podle plánu žádný komentář nemají.
 - Otevřený záznam má tmavší pás přes celou šířku bloku, aby bylo vidět, co k němu patří.
 - Barvy ber z proměnných na začátku `web/style.css`, vycházejí z firemní šedé do modra `#2A2F33` a zelené `#95D630`. Nový vzhled přepiš na místě, nepřidávej další vrstvu na konec souboru.
-- Zelená je potvrzené, moje a hlavní tlačítko, oranžová chce pozornost, modrá čeká na někoho dalšího, červená je zrušené a mazání. Holky a kluky odlišuje jen zkosená značka před jménem, šedá znamená bez zařazení.
-- Každá činnost má svoji barvu i ikonu: balení zelenou, štítky tyrkysovou a vratky fialovou. Ikona se obarví sama v `icon()`. V seznamech lidí se balení nepíše, jen štítky a vratky.
+- Zelená je potvrzené, moje a hlavní tlačítko, oranžová chce pozornost, modrá čeká na někoho dalšího, červená je zrušené a mazání. Holky a kluky odlišuje jen zkosená značka za jménem, šedá znamená bez zařazení.
+- Každá činnost má svoji barvu i ikonu: balení zelenou, štítky tyrkysovou a vratky fialovou. Ikona se obarví sama v `icon()`.
+- Člověk se všude píše stejně: ikona činnosti, jméno, značka holka/kluk. Skládá to `nameTag()`, u směny rovnou `shiftName()`. Kde činnost ještě není daná (žádosti, seznam lidí), je jen jméno a značka. Nadpisy podle činností nedělej, lidi se stejnou činností řadí k sobě `byDuty()` a počty ukazuje `dutyCounts()`.
 - Rámeček dej jen tomu, co má něco říct (pole formuláře, vybraný den, nejbližší směna, chybějící docházka nebo lidé). Plochy odděluje odstín šedé.
 - Stav ukazuje barva textu, ikona nebo rámeček, ne zabarvená plocha. Na tmavém pozadí vypadá špatně. Výjimkou jsou hlavní tlačítko, vybrané položky a dnešek.
 - Obsazenost, hodiny a limity ukazují zkosené dílky z `places()` a `share()`, sklon mají z loga. Číslo je vždycky vedle nich.

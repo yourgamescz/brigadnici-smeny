@@ -3,7 +3,14 @@
 const isManager = person => person.role==="manager";
 const isWorker = person => person.role==="worker";
 const memberOf = id => state.members?.find(person=>person.id===id);
-const nameTag = person => `<span class="name ${person?.group||""}">${escapeText(person?.name||"Čeká na jméno")}</span>`;
+// The same everywhere: what the person does on the shift, the name and a mark of the group.
+const nameTag = (person,done=[],name=person?.name||"Čeká na jméno") =>
+  `<span class="name ${person?person.group||"":"nobody"}">${done.map(dutyIcon).join("")}<span>${escapeText(name)}</span></span>`;
+const shiftName = shift => {
+  const person=memberOf(shift.worker||shift.absent);
+  return nameTag(person,[dutyOf(shift)],person?undefined:"Volná směna");
+};
+const groupKey = (group,text) => `<span class="group ${group}">${text}</span>`;
 // "Jana Nováková" becomes "Jana N.", unless somebody else would look the same.
 function shortName(name="Bez jména") {
   const shorten = full => full.trim().replace(/\s+(?:.*\s)?(\S)\S*$/u," $1.");
@@ -49,12 +56,15 @@ function overLimit(shift) {
   const after = coverage(shift.day,[...state.shifts,{...shift,status:"confirmed"}]);
   return after.count > before.count && after.count > after.goal;
 }
-// Who takes part in a day, in the order they come. An icon says who does something else than packing.
-function dayPeople(list) {
+// First by what they do, then in the order they come.
+const byDuty = (a,b) => dutyRank(dutyOf(a))-dutyRank(dutyOf(b)) || compare(a,b);
+// Who takes part in a day and everything they do there.
+function dayWorkers(list) {
   const people=new Map();
-  for(const shift of list.filter(s=>s.status==="confirmed" && s.worker).sort(compare)) people.set(shift.worker,[...people.get(shift.worker)||[],dutyOf(shift)]);
-  return [...people].map(([id,done])=>`<span class="name ${memberOf(id)?.group||""}" title="${escapeText(memberOf(id)?.name||"")}"><span>${escapeText(shortName(memberOf(id)?.name))}</span>${[...new Set(done)].filter(duty=>duty!=="packing").map(icon).join("")}</span>`).join("");
+  for(const shift of list.filter(s=>s.status==="confirmed" && s.worker).sort(byDuty)) people.set(shift.worker,new Set([...people.get(shift.worker)||[],dutyOf(shift)]));
+  return [...people].map(([id,done])=>[id,[...done]]);
 }
+const dayPeople = list => dayWorkers(list).map(([id,done])=>nameTag(memberOf(id),done,shortName(memberOf(id)?.name))).join("");
 // One day in the calendar and in the week ahead. A phone has room only for the numbers.
 function dayCell(day,names=true) {
   const today=pragueTime().day, past=day<today;
@@ -69,7 +79,7 @@ function dayCell(day,names=true) {
   // Each has a colour, an icon, a short form for a phone and the whole text.
   const flags=[
     [missing,"warn","","","Chybí "+missing],
-    [lacking.length,"warn","",lacking.map(([group,size])=>`<span class="name ${group}">−${size}</span>`).join(" "),"Chybí "+c.imbalance],
+    [lacking.length,"warn","",lacking.map(([group,size])=>groupKey(group,"−"+size)).join(" "),"Chybí "+c.imbalance],
     [leaving,"warn","alert",leaving,plural(leaving,"žádost o zrušení","žádosti o zrušení","žádostí o zrušení")],
     [open,"warn","plus",open,plural(open,"volná směna","volné směny","volných směn")],
     [waiting,"wait","person",waiting,plural(waiting,"zájemce","zájemci","zájemců")]
@@ -83,8 +93,10 @@ function dayCell(day,names=true) {
     ${flags.map(([,tone,sign,short,text])=>`<span class="flag ${tone} ${short?"":"wide"}">${sign?icon(sign):""}<span class="short">${short}</span><span class="wide">${text}</span></span>`).join("")}
     ${names?`<span class="day-people wide">${dayPeople(list)}</span>`:""}</button>`;
 }
-const calendarLegend = () => `<div class="legend"><span>${places(2,3)}obsazená a volná místa</span><span>${places(1,0)}nad plán</span>${["labels","returns"].map(duty=>`<span class="wide">${dutyTag(duty)}</span>`).join("")}
-  <span class="name girls wide">Holky</span><span class="name boys wide">Kluci</span><span class="name wide">Bez zařazení</span></div>`;
+// What stands around a name.
+const peopleLegend = (style="") => [...Object.keys(duties).map(dutyTag),groupKey("girls","Holky"),groupKey("boys","Kluci"),groupKey("","Bez zařazení")]
+  .map(item=>`<span class="${style}">${item}</span>`).join("");
+const calendarLegend = () => `<div class="legend"><span>${places(2,3)}obsazená a volná místa</span><span>${places(1,0)}nad plán</span>${peopleLegend("wide")}</div>`;
 
 /* Things to decide, the same in the overview and in the calendar */
 
@@ -207,7 +219,7 @@ function queues() {
 const queueSize = q => q.leaving.length+q.gaps.length+q.reviews.reduce((sum,[,items])=>sum+items.length,0)+q.registrations.length+q.unrecorded.length+q.recorded.length;
 function leavingLine(r) {
   const shift=state.shifts.find(s=>s.id===r.shift);
-  return line({id:"leaving-"+r.id,day:r.day,title:nameTag(memberOf(r.worker)),text:`${range(r)} · ${dutyTag(shift.duty)}`,
+  return line({id:"leaving-"+r.id,day:r.day,title:shiftName(shift),text:`${range(r)} · ${duties[dutyOf(shift)]}`,
     side:r.urgent?status("warn","alert","Urgentní"):"",open:Boolean(r.urgent),body:cancellation(shift)+seeDay(shift)});
 }
 function interest(shift) {
@@ -215,18 +227,18 @@ function interest(shift) {
   return `<span class="${eligible?"ok":"warn"}">${eligible?plural(eligible,"zájemce","zájemci","zájemců"):"nikdo"}</span>`;
 }
 function gapLine(shift) {
-  return line({id:"gap-"+shift.id,day:shift.day,title:shift.absent?nameTag(memberOf(shift.absent)):"Volná směna",text:`${shift.absent?"Nemůže přijít · ":""}${unbroken(range(shift))} · ${dutyTag(shift.duty)}`,
+  return line({id:"gap-"+shift.id,day:shift.day,title:shiftName(shift),text:`${shift.absent?"Nemůže přijít · ":""}${unbroken(range(shift))} · ${duties[dutyOf(shift)]}`,
     side:interest(shift),
     body:`${coverPanel(shift)}<div class="actions">${seeDay(shift)}${button("remove",shift.id,icon("remove")+"Zrušit volnou směnu","plain")}</div>`});
 }
 const reviewLine = ([worker,items]) => line({id:"review-"+worker,title:nameTag(memberOf(worker)),
   text:`${plural(items.length,"termín","termíny","termínů")} · ${total(items.map(({a})=>a))}`,
   side:`<span class="quiet">od ${shortDate(items[0].a.day)}</span>`,body:reviewForm(worker,items)});
-const unrecordedLine = shift => line({id:"unrecorded-"+shift.id,day:shift.day,title:nameTag(memberOf(shift.worker)),text:stamp(shift),
+const unrecordedLine = shift => line({id:"unrecorded-"+shift.id,day:shift.day,title:shiftName(shift),text:stamp(shift),
   body:attendanceEditor(shift)+seeDay(shift)});
 // The hours can be approved straight away, the details are one tap further. Only a difference from the plan is written.
-const recordedLine = shift => `<div class="quick">${line({id:"recorded-"+shift.id,day:shift.day,title:nameTag(memberOf(shift.worker)),
-  text:range(shift.actual)+(range(shift.actual)===range(shift)?"":` · <span class="unbroken warn">${difference(shift)}</span>`),
+const recordedLine = shift => `<div class="quick">${line({id:"recorded-"+shift.id,day:shift.day,title:shiftName(shift),
+  text:range(shift.actual)+(range(shift.actual)===range(shift)?"":` <span class="unbroken warn">${difference(shift)}</span>`),
   body:`${attendance(shift)}${fold("edit-hours-"+shift.id,"pencil","Upravit docházku",attendanceEditor(shift))}${seeDay(shift)}`})}
   <button type="button" data-action="approveHours" data-id="${shift.id}" aria-label="Schválit ${lasts(shift.actual)}">${icon("check")}<span class="wide">Schválit&nbsp;</span>${lasts(shift.actual)}</button></div>`;
 function weekAhead() {
@@ -234,7 +246,8 @@ function weekAhead() {
   const days=Array.from({length:7},(_,offset)=>addDays(start,offset)).filter(day=>!(day>state.lastDay));
   if(!days.length) return "";
   return `<section class="panel"><h2>Příštích 7 dní</h2><div class="calendar week">
-    ${days.map(value=>`<span>${value===day?"dnes":weekday(value)}</span>`).join("")}${days.map(value=>dayCell(value)).join("")}</div></section>`;
+    ${days.map(value=>`<span>${value===day?"dnes":weekday(value)}</span>`).join("")}${days.map(value=>dayCell(value)).join("")}</div>
+    <div class="legend">${peopleLegend()}</div></section>`;
 }
 function overviewPage() {
   const q=queues(), warning=icon("alert");
@@ -269,11 +282,12 @@ function weekPanel() {
 function dayFacts(c) {
   const group=(key,label,index)=>{
     const plan=c.closedDay?0:c.pair[index];
-    return c.groups[key]||plan?`<span class="name ${key}">${label} ${c.groups[key]}/${plan}</span>`:"";
+    return c.groups[key]||plan?groupKey(key,`${label} ${c.groups[key]}/${plan}`):"";
   };
   return `<div class="split"><span>${icon("people")}Obsazeno <strong>${c.count}/${c.goal}</strong></span><span class="${{full:"ok",closed:"quiet"}[c.status]||"warn"}">${c.caption}</span></div>
     ${c.goal||c.count?places(c.count,c.goal):""}
-    <p class="facts">${group("girls","Holky",0)}${group("boys","Kluci",1)}${c.unassigned?`<span class="name">Bez zařazení ${c.unassigned}</span>`:""}</p>
+    <p class="facts">${group("girls","Holky",0)}${group("boys","Kluci",1)}${c.unassigned?groupKey("","Bez zařazení "+c.unassigned):""}</p>
+    <p class="facts">${dutyCounts(dayWorkers(state.shifts.filter(onDay(selectedDay))).map(([,done])=>done))}</p>
     ${c.imbalance?`<p class="warn">${icon("alert")}Obsazeno, ale chybí ${c.imbalance}</p>`:""}`;
 }
 function daySettings(c) {
@@ -325,17 +339,14 @@ function shiftEditor(shift) {
     ${history.length?fold("history-"+id,"history","Historie směny",history.map(text=>`<p>${text}</p>`).join("")):""}`;
 }
 function managerShiftRow(shift) {
-  const person=memberOf(shift.worker||shift.absent);
-  return `<article id="shift-${shift.id}">${line({id:"shift-"+shift.id,title:shift.worker||person?nameTag(person):"Volná směna",
+  return `<article id="shift-${shift.id}">${line({id:"shift-"+shift.id,title:shiftName(shift),
     text:(shift.absent?"Nemůže přijít · ":"")+unbroken(stamp(shift.actual||shift)),side:shiftNote(shift),body:onlyLooks()||locked(shift.day)?"":shiftEditor(shift)})}</article>`;
 }
-function groupedDayShifts(shifts) {
-  const records=shifts.filter(onDay(selectedDay)).sort(compare);
+// Only the people who ask for a shift need a heading to tell them from the confirmed ones.
+function dayShifts(shifts,applicants) {
+  const records=shifts.filter(onDay(selectedDay)).sort(byDuty);
   const past=(state.outcomes||[]).filter(onDay(selectedDay));
-  return Object.keys(duties).map(duty=>{
-    const group=records.filter(shift=>dutyOf(shift)===duty);
-    return group.length?`<h3>${dutyTag(duty)}${count(group.filter(shift=>shift.status==="confirmed").length)}</h3>${group.map(managerShiftRow).join("")}`:"";
-  }).join("")+(past.length?fold("ended-"+selectedDay,"cross",`Ukončené směny (${past.length})`,past.map(row=>line({title:nameTag(memberOf(row.worker)),
+  return (applicants&&records.length?`<h3>Směny${count(records.length)}</h3>`:"")+records.map(managerShiftRow).join("")+(past.length?fold("ended-"+selectedDay,"cross",`Ukončené směny (${past.length})`,past.map(row=>line({title:nameTag(memberOf(row.worker),[dutyOf(row)]),
     text:`${range(row)} · ${row.kind==="noShow"?"Nedorazil":"Zrušil vedoucí"}${row.reason?" · "+escapeText(row.reason):""}`,
     side:row.reason?button("resendCancellation",row.id,icon("mail")+"Znovu poslat e-mail","plain"):"",style:"wrap"})).join("")):"");
 }
@@ -350,7 +361,7 @@ function calendarPage() {
     <div class="manager-layout"><section class="panel manager-calendar"><div class="calendar ${workweek?"workweek":""}">${dayNames}${"<span></span>".repeat(offset)}${days.map(day=>dayCell(day,names(day))).join("")}</div>${calendarLegend()}</section>
     <section class="panel manager-detail"><h2 tabindex="-1">${dateLabel(selectedDay)}${selectedDay===today?'<span class="count ok">dnes</span>':""}</h2>
       ${locked()?`<p>${icon("lock")}Měsíc je uzavřený.</p>`:""}${dayFacts(c)}
-      ${applicants}${groupedDayShifts(state.shifts)}${daySettings(c)}</section></div>
+      ${applicants}${dayShifts(state.shifts,applicants)}${daySettings(c)}</section></div>
     ${weekPanel()}`;
 }
 
@@ -422,7 +433,7 @@ function monthlyPeople(shifts) {
       <p class="hint">Rok a měsíční limit jsou ze zapsané docházky, částka je interní odhad.</p>`}</section>`;
 }
 const issueLine = shift => `<button type="button" class="line" data-day="${shift.day}" data-gap="${shift.id}"><span class="line-main">${dateTile(shift.day)}
-  <span class="line-text"><strong>${nameTag(memberOf(shift.worker))}</strong><small>${range(shift)}</small></span>${icon("right")}</span></button>`;
+  <span class="line-text"><strong>${shiftName(shift)}</strong><small>${range(shift)}</small></span>${icon("right")}</span></button>`;
 function reportTable(rows) {
   if(!rows.length) return "<p>V tomhle měsíci není ve výkazu nikdo.</p>";
   const cell=minutes=>`<td ${minutes?"":'class="none"'}>${hours(minutes)}</td>`;

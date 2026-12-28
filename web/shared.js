@@ -126,6 +126,13 @@ const icon=name=>`<svg class="icon${duties[name]?" "+name:""}" viewBox="0 0 24 2
 // Words which stay together on one line.
 const unbroken=text=>`<span class="unbroken">${text}</span>`;
 const dutyTag=duty=>unbroken(icon(dutyOf({duty}))+duties[dutyOf({duty})]);
+// People with the same duty stay together, in the same order everywhere.
+const dutyRank=duty=>Object.keys(duties).indexOf(duty);
+// Only the icon, it stands before a name. A reader and a mouse get the word.
+const dutyIcon=duty=>`<span class="duty" role="img" aria-label="${duties[duty]}" title="${duties[duty]}">${icon(duty)}</span>`;
+// How many people do what, from a list of duties of each of them. It explains the icons at their names as well.
+const dutyCounts=lists=>Object.keys(duties).map(duty=>[duty,lists.filter(done=>done.includes(duty)).length])
+  .filter(([,size])=>size).map(([duty,size])=>`<span>${dutyTag(duty)} ${size}</span>`).join("");
 
 /* Building blocks shared by both views */
 
