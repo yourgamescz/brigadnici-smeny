@@ -69,6 +69,10 @@ const stamp = item => `${range(item)} · ${lasts(item)}`;
 const plural = (n,one,few,many) => n+" "+(n===1?one:n>=2&&n<=4?few:many);
 const minutesOf = (list) => list.reduce((sum, item) => sum + item.end - item.start, 0);
 const total = (list) => hours(minutesOf(list));
+// Hours written by the manager outside of shifts, always approved. For a month or a year.
+const extrasIn = (period,worker) => (state.extras||[]).filter(e=>e.day.startsWith(period+"-") && (!worker||e.worker===worker))
+  .sort((a,b)=>a.day.localeCompare(b.day));
+const extraMinutes = (period,worker) => extrasIn(period,worker).reduce((sum,e)=>sum+e.minutes,0);
 const onDay = day => item => item.day === day;
 const compare = (a,b) => a.day.localeCompare(b.day) || a.start-b.start;
 const locked = (value=month) => Boolean(state?.closed?.[value.slice(0,7)]);
@@ -196,7 +200,8 @@ function duo(left,right,style="") {
 const noticeTexts = workerView ? {
   confirmation:["Potvrzené směny","Vedoucí ti potvrdí směnu nebo náhradu."],
   decision:["Rozhodnutí o zrušení směny","Vedoucí schválí, nebo zamítne tvoji žádost o zrušení."],
-  offers:["Volné směny","Někdo zrušil směnu nebo vedoucí přidal novou a hledá se na ni člověk."]
+  offers:["Volné směny","Někdo zrušil směnu nebo vedoucí přidal novou a hledá se na ni člověk."],
+  month:["Nový měsíc k zadání","Prvního v měsíci ti připomeneme, že si můžeš zadat směny na další měsíc."]
 } : {
   availability:["Žádosti o směny","Brigádník napíše, kdy může přijít."],
   offer:["Zájem o volnou směnu","Brigádník se přihlásí na směnu, která je volná."],

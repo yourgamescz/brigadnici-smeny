@@ -2,6 +2,7 @@ const dutyNames = {packing:"Balení", returns:"Vratky", labels:"Štítky"};
 const noticeDate = new Intl.DateTimeFormat("cs-CZ",{
   weekday:"long", day:"numeric", month:"long", year:"numeric", timeZone:"Europe/Prague"
 });
+const noticeMonth = new Intl.DateTimeFormat("cs-CZ",{month:"long", year:"numeric", timeZone:"Europe/Prague"});
 
 function applicationLink(env, params) {
   let url;
@@ -33,7 +34,7 @@ function countLabel(count, forms) {
 // cancelled or written down by the manager comes as a surprise and nobody would look for it.
 const optionalNotices = {
   manager:["availability","offer","absence","registration"],
-  worker:["confirmation","decision","offers"]
+  worker:["confirmation","decision","offers","month"]
 };
 const managersOf = plan => plan.members.filter(person => person.active && person.role === "manager");
 // "off" says that nobody gets the message because they do not want it, which is not a failure.
@@ -96,6 +97,15 @@ function assignmentMail(env, plan, shift) {
     `Jestli nemůžeš přijít, požádej v rozpisu o zrušení.\n\nOtevřít moje směny\n${link}`);
 }
 
+const turnOffHint = "Tyhle e-maily si můžeš vypnout v rozpisu, klepni na svoje jméno a na Můj profil.";
+function openMonthMail(env, plan, person, month) {
+  const link = applicationLink(env, {pohled:"brigadnik", cast:"pridat", den:month + "-01"});
+  if (!link) return "failed";
+  const name = noticeMonth.format(new Date(month + "-01T12:00:00Z"));
+  return sendNotice(env, toWorker(env, plan, person.id, "month"), `month/${month}/${person.id}`,
+    "YourGames · Brigádník · Zadej si směny na " + name,
+    `Už si můžeš zadat směny na ${name}. Vyber dny, kdy můžeš přijít, a vedoucí ti je potvrdí.\n\nPřidat směny\n${link}\n\n${turnOffHint}`);
+}
 function freeShiftsMail(env, plan, person, shifts) {
   const sorted = [...shifts].sort((a, b) => a.day.localeCompare(b.day) || a.start - b.start), [first] = sorted;
   const link = applicationLink(env, {pohled:"brigadnik", volne:"1"});
@@ -105,7 +115,7 @@ function freeShiftsMail(env, plan, person, shifts) {
     "YourGames · Brigádník · " + (many ? "Volné směny · " + countLabel(sorted.length, ["směna", "směny", "směn"]) : "Volná směna · " + noticeSlot(first)),
     (many ? "Hledáme někoho na tyhle směny. Když můžeš přijít, požádej o ně v rozpisu." : "Hledáme někoho na tuhle směnu. Když můžeš přijít, požádej o ni v rozpisu.") +
     "\n\n" + sorted.map(noticeSlot).join("\n") + "\n\nOtevřít volné směny\n" + link +
-    "\n\nTyhle e-maily si můžeš vypnout v rozpisu, klepni na svoje jméno a na Můj profil.");
+    "\n\n" + turnOffHint);
 }
 
 async function confirmationMail(env, plan, shifts, keyPrefix="schedule/") {

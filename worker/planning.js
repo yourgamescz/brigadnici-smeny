@@ -9,11 +9,14 @@ function interval(data) {
 
 const isDay = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
   Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
-// Next year opens in December, when people start to apply for January.
-function lastPlannableDay() {
-  const [year, month] = pragueNow().day.split("-").map(Number);
-  return (month === 12 ? year + 1 : year) + "-12-31";
+// People apply for the rest of this month and for two whole months after it.
+function lastOpenMonth(now = pragueNow()) {
+  const month = new Date(now.day.slice(0,7) + "-01T12:00:00Z");
+  month.setUTCMonth(month.getUTCMonth() + 2);
+  return month.toISOString().slice(0,7);
 }
+// Next year opens in November, when people start to apply for January.
+const lastPlannableDay = () => lastOpenMonth().slice(0,4) + "-12-31";
 const plannable = (plan, day) => isDay(day) && day >= plan.firstDay && day <= plan.lastDay;
 const plannableMonth = (plan, month) => typeof month === "string" && plannable(plan, month + "-01");
 
@@ -50,7 +53,7 @@ function manage(plan,data,actor) {
     return;
   }
   if(data.action==="deleteMember") {
-    if([...plan.shifts,...plan.availability,...plan.requests,...plan.outcomes,...plan.offerRequests].some(x=>x.worker===person.id || x.absent===person.id))
+    if([...plan.shifts,...plan.availability,...plan.requests,...plan.outcomes,...plan.offerRequests,...plan.extras].some(x=>x.worker===person.id || x.absent===person.id))
       return "Kvůli historii směn použij archivaci.";
     members.splice(members.indexOf(person),1);
     return;
@@ -171,7 +174,7 @@ function offerRequestProblem(plan,shift,actor,now=pragueNow()) {
     return "Tato nabídka už není dostupná.";
   }
   if (actor.limitWindow!==false && !availableWindow(shift.day,shift.start,now)) {
-    return "O volnou směnu požádej před jejím začátkem v aktuálním nebo příštím měsíci.";
+    return "O volnou směnu jde požádat před jejím začátkem a nejvýš dva měsíce dopředu.";
   }
   if (confirmedConflict(plan,actor.id,shift)) return "Čas se překrývá s tvojí směnou.";
   if (plan.offerRequests.some(r => r.shift === shift.id && r.worker === actor.id && r.status === "pending")) {
@@ -256,9 +259,10 @@ function project(plan,actor) {
   const offerRequests = plan.offerRequests.filter(r => own(r) && r.status !== "confirmed")
     .map(({id,shift,day,start,end,status}) => ({id,shift,day,start,end,status}));
   return {
-    role:"worker", firstDay:plan.firstDay, lastDay:plan.lastDay,
+    role:"worker", firstDay:plan.firstDay, lastDay:plan.lastDay, openUntil:lastDayOf(lastOpenMonth(now)),
     closed:Object.fromEntries(Object.keys(plan.closed).map(m => [m,true])),
     availability:plan.availability.filter(own), shifts, crew, ownOutcomes, offerRequests,
+    extras:plan.extras.filter(own).map(({id,day,minutes,reason}) => ({id,day,minutes,reason})),
     muted:plan.members.find(person => person.id === actor.id).muted
   };
 }
@@ -278,10 +282,24 @@ function shiftEnded(shift) {
   return shift.day<local.day || (shift.day===local.day && shift.end<=local.minutes);
 }
 function availableWindow(day,start,now=pragueNow()) {
-  const next=new Date(now.day.slice(0,7)+"-01T12:00:00Z");
-  next.setUTCMonth(next.getUTCMonth()+1);
-  return day>=now.day && day.slice(0,7)<=next.toISOString().slice(0,7) &&
+  return day>=now.day && day.slice(0,7)<=lastOpenMonth(now) &&
     (day!==now.day || start>now.minutes);
+}
+// Hours which do not belong to any shift, so they take no place in the capacity. Written by the manager, so nobody approves them again.
+function extraHours(plan,{action,id,worker,day,hours,reason}) {
+  if(action==="removeHours") {
+    const index=plan.extras.findIndex(entry=>entry.id===id);
+    if(index<0)return "Záznam už není dostupný.";
+    plan.extras.splice(index,1);
+    return;
+  }
+  if(!activeWorker(plan,worker))return "Vyber brigádníka ze seznamu.";
+  if(!plannable(plan,day)||day>pragueNow().day)return "Vyber den, který už byl.";
+  const minutes=Math.round(Number(hours)*60);
+  if(!["string","number"].includes(typeof hours)||!(minutes>0&&minutes<=6000))return "Zadej počet hodin, nejvýš 100.";
+  const text=typeof reason==="string"?reason.trim():"";
+  if(!text||text.length>250)return "Napiš, za co hodiny jsou (1 až 250 znaků).";
+  plan.extras.push({id:crypto.randomUUID(),worker,day,minutes,reason:text,at:nowSeconds()});
 }
 // The manager writes down somebody who agreed in another way, or who came without a plan.
 function assignShift(plan,{day,duty,worker},time) {
@@ -357,7 +375,7 @@ function change(plan, data, actor) {
     if (worker && shifts.some(s => s.worker===worker && s.status === "confirmed" && overlaps(s,item))) return conflict;
     if (action === "availability" || action==="editAvailability") {
       if(actor.limitWindow!==false && !availableWindow(day,time.start))
-        return "Dostupnost zadej na aktuální nebo příští měsíc a před začátkem směny.";
+        return "Směny jde zadat na tenhle měsíc a dva další, vždy před začátkem směny.";
       item.worker=worker;
       if (availability.some(a => a!==slot && a.worker===worker && overlaps(a,item))) return conflict;
       if(action==="editAvailability")Object.assign(slot,{day,...time});

@@ -102,6 +102,11 @@ const recordTables = {
     toRow:o => ({id:o.id, shift_id:o.shift, worker:o.worker, ...slotRow(o), duty:o.duty || "packing",
       kind:o.kind, reason:o.reason, ended_at:o.at}),
     fromRow:r => ({id:r.id, shift:r.shift_id, worker:r.worker, ...slotFrom(r), duty:r.duty, kind:r.kind, reason:r.reason, at:r.ended_at})
+  },
+  extras:{
+    table:"extra_hours",
+    toRow:e => ({id:e.id, worker:e.worker, day:e.day, minutes:e.minutes, reason:e.reason, added_at:e.at}),
+    fromRow:r => ({id:r.id, worker:r.worker, day:r.day, minutes:r.minutes, reason:r.reason, at:r.added_at})
   }
 };
 
@@ -139,6 +144,10 @@ function newOffers(db) {
   return latest === null ? null : {previous, latest};
 }
 const markOffersAnnounced = (db, time) => setSetting(db, "offers_announced", time);
+
+// The last month workers were told they can apply for.
+const announcedMonth = db => getSetting(db, "month_announced");
+const markMonthAnnounced = (db, month) => setSetting(db, "month_announced", month);
 
 // Take it before the rules change the plan, savePlan() compares against it.
 function snapshot(plan) {

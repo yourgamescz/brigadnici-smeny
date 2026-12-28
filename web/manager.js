@@ -286,14 +286,16 @@ function dayFacts(c) {
     <p class="facts">${dutyCounts(dayWorkers(state.shifts.filter(onDay(selectedDay))).map(([,done])=>done))}</p>
     ${c.imbalance?`<p class="warn">${icon("alert")}Obsazeno, ale chybí ${c.imbalance}</p>`:""}`;
 }
+const activeWorkers = () => (state.members||[]).filter(person=>person.active&&isWorker(person))
+  .sort((a,b)=>(a.name||a.email).localeCompare(b.name||b.email,"cs"));
+const personOption = person => `<option value="${person.id}">${escapeText(person.name||person.email)}</option>`;
 // A free shift is offered to everybody. With a person chosen it is valid at once, on a day which is over even with the hours.
 function newShiftForm() {
-  const over=selectedDay<pragueTime().day;
-  const people=(state.members||[]).filter(person=>person.active&&isWorker(person)).sort((a,b)=>(a.name||a.email).localeCompare(b.name||b.email,"cs"));
+  const over=selectedDay<pragueTime().day, people=activeWorkers();
   if(over&&!people.length) return '<p class="hint">Zatím tu není žádný brigádník, kterému by šla směna zapsat.</p>';
   return `<form class="fields three" data-action="shift">
     <label class="whole">${over?"Kdo přišel":"Kdo přijde"}<select name="worker" ${over?"required":""}><option value="">${over?"Vyber brigádníka":"Zatím nikdo, nabídnout jako volnou"}</option>
-      ${people.map(person=>`<option value="${person.id}">${escapeText(person.name||person.email)}</option>`).join("")}</select></label>
+      ${people.map(personOption).join("")}</select></label>
     <label>Od<input type="time" name="start" value="08:00" required></label><label>Do<input type="time" name="end" value="13:00" required></label>${dutyField()}
     <button class="primary">Přidat směnu</button></form>
     <p class="hint">${over?"Směna se zapíše i s docházkou. Pak ji ještě schval."
@@ -379,13 +381,13 @@ function calendarPage() {
 const crowns = amount => new Intl.NumberFormat("cs-CZ",{style:"currency",currency:"CZK",minimumFractionDigits:0,maximumFractionDigits:2}).format(amount);
 function internalCounters(person) {
   let yearly=0, monthly=0, amount=0, missingRate=false;
-  for(const shift of state.shifts){
-    if(shift.worker!==person.id||shift.status!=="confirmed"||!shift.actual)continue;
-    const minutes=shift.actual.end-shift.actual.start;
-    if(shift.day.startsWith(shownYear()+"-"))yearly+=minutes;
-    if(inMonth(shift)){
+  const worked=[...state.shifts.filter(shift=>shift.worker===person.id&&shift.status==="confirmed"&&shift.actual)
+    .map(({day,actual})=>({day,minutes:actual.end-actual.start})),...extrasIn(shownYear(),person.id)];
+  for(const {day,minutes} of worked){
+    if(day.startsWith(shownYear()+"-"))yearly+=minutes;
+    if(inMonth({day})){
       monthly+=minutes;
-      const rate=person.rateHistory?.length?person.rateHistory.filter(entry=>entry.from<=shift.day).at(-1)?.rate:person.hourlyRate;
+      const rate=person.rateHistory?.length?person.rateHistory.filter(entry=>entry.from<=day).at(-1)?.rate:person.hourlyRate;
       if(rate)amount+=minutes*rate/60;
       else missingRate=true;
     }
@@ -412,9 +414,9 @@ function shiftOutcomeCounts(person,period=shownYear()) {
   return {own:(state.requests||[]).filter(row=>inPeriod(row)&&row.status==="approved").length,
     manager:outcomes.filter(row=>row.kind==="managerCanceled").length, noShow:outcomes.filter(row=>row.kind==="noShow").length};
 }
-function managerHours(shifts) {
+function managerHours(shifts,extra) {
   const logged=shifts.filter(s=>s.actual), time=list=>minutesOf(list.map(s=>s.actual));
-  return hoursSummary({planned:minutesOf(shifts),worked:time(logged),waiting:time(logged.filter(s=>!s.approved)),approved:time(logged.filter(s=>s.approved))});
+  return hoursSummary({planned:minutesOf(shifts),worked:time(logged)+extra,waiting:time(logged.filter(s=>!s.approved)),approved:time(logged.filter(s=>s.approved))+extra});
 }
 function rankedPeople(shifts,people) {
   const counts=new Map();
@@ -424,7 +426,7 @@ function rankedPeople(shifts,people) {
 }
 function monthlyPeople(shifts) {
   const ended=[...(state.requests||[]).filter(row=>row.status==="approved"),...(state.outcomes||[])].filter(inMonth);
-  const relevant=new Set([...shifts,...ended].map(row=>row.worker));
+  const relevant=new Set([...shifts,...ended,...extrasIn(month)].map(row=>row.worker));
   const rows=rankedPeople(shifts,(state.members||[]).filter(person=>person.active&&isWorker(person)||relevant.has(person.id)));
   const cell=(label,value)=>`<td data-label="${label}" ${value?"":'class="none"'}>${value}</td>`;
   return `<section class="panel"><h2>Brigádníci v měsíci</h2>
@@ -432,10 +434,10 @@ function monthlyPeople(shifts) {
       <table class="people-table"><thead><tr><th scope="col">Brigádník</th><th scope="col">Směny</th><th scope="col">Plán</th><th scope="col">Odpracováno</th><th scope="col">Schváleno</th>
         <th scope="col" class="limit">Rok ${shownYear()}</th><th scope="col" class="limit">Měsíční limit</th><th scope="col">Zrušil sám</th><th scope="col">Zrušil vedoucí</th><th scope="col">Nedorazil</th></tr></thead>
       <tbody>${rows.map(({person,amount})=>{
-        const own=shifts.filter(shift=>shift.worker===person.id), logged=own.filter(shift=>shift.actual);
+        const own=shifts.filter(shift=>shift.worker===person.id), logged=own.filter(shift=>shift.actual), extra=extraMinutes(month,person.id);
         const limit=limits(person), outcomes=shiftOutcomeCounts(person,month);
-        return `<tr><th scope="row">${nameTag(person)}</th>${cell("Směny",amount)}${cell("Plán",total(own))}${cell("Odpracováno",total(logged.map(shift=>shift.actual)))}
-          ${cell("Schváleno",total(logged.filter(shift=>shift.approved).map(shift=>shift.actual)))}
+        return `<tr><th scope="row">${nameTag(person)}</th>${cell("Směny",amount)}${cell("Plán",total(own))}${cell("Odpracováno",hours(extra+minutesOf(logged.map(shift=>shift.actual))))}
+          ${cell("Schváleno",hours(extra+minutesOf(logged.filter(shift=>shift.approved).map(shift=>shift.actual))))}
           <td class="limit" data-label="Rok ${shownYear()}">${limit.year}</td><td class="limit" data-label="Měsíční limit">${limit.month}</td>
           ${cell("Zrušil sám",outcomes.own)}${cell("Zrušil vedoucí",outcomes.manager)}${cell("Nedorazil",outcomes.noShow)}</tr>`;
       }).join("")}</tbody></table></div>
@@ -478,10 +480,27 @@ function closingPanel() {
     ${fold("report-"+month,"people",`Zobrazit výkaz${count(plural(rows.length,"člověk","lidé","lidí")+" · "+hours(rows.reduce((n,r)=>n+r.approved,0))+" schváleno")}`,reportTable(rows))}
     ${log.length?fold("log-"+month,"history","Historie uzávěrky",log.map(entry=>`<p>${requestTime(entry.at)} · ${entry.action==="closeMonth"?"Uzavřeno":"Otevřeno · "+escapeText(entry.reason)}</p>`).join("")):""}</section>`;
 }
+// What people did outside of shifts. It counts as approved at once, there is nobody else to check it.
+function extrasPanel() {
+  const today=pragueTime().day, {days}=monthDays(month), first=days[0]<state.firstDay?state.firstDay:days[0], last=days.at(-1)<today?days.at(-1):today;
+  const lines=extrasIn(month).map(e=>line({id:"extra-"+e.id,day:e.day,title:nameTag(memberOf(e.worker)),text:unbroken(hours(e.minutes))+" · "+escapeText(e.reason),
+    body:locked()?"":`<p class="hint">Připsáno ${requestTime(e.at)}.</p>${button("removeHours",e.id,icon("remove")+"Odebrat hodiny","plain")}`}));
+  const people=activeWorkers(), open=!locked()&&first<=last&&people.length;
+  if(!open&&!lines.length) return "";
+  return `<section class="panel"><h2>Hodiny mimo směny${lines.length?count(hours(extraMinutes(month))):""}</h2>${shorter("extras-"+month,lines)}
+    ${open?fold("add-hours","plus","Připsat hodiny",`<form class="fields" data-action="addHours">
+      <label class="whole">Komu<select name="worker" required><option value="">Vyber brigádníka</option>${people.map(personOption).join("")}</select></label>
+      <label>Den<input type="date" name="day" min="${first}" max="${last}" value="${last}" required></label>
+      <label>Počet hodin<input type="number" inputmode="decimal" name="hours" min="0.25" max="100" step="0.25" required></label>
+      <label class="whole">Za co<input name="reason" maxlength="250" placeholder="Např. inventura" required></label>
+      <button class="primary">Připsat hodiny</button></form>
+      <p class="hint">Rovnou se počítají jako schválené, jdou do výkazu a brigádník je uvidí. Když byl na směně, která chybí v rozpisu, zapiš ji v Kalendáři u toho dne.</p>`):""}</section>`;
+}
 function hoursPage() {
   const planned=plannedShifts();
   return `${pageHead("Hodiny",monthSwitch(planMonths(),month,"month"))}
-    <section class="panel"><h2>Všichni dohromady${count(plural(planned.length,"směna","směny","směn"))}</h2>${managerHours(planned)}</section>
+    <section class="panel"><h2>Všichni dohromady${count(plural(planned.length,"směna","směny","směn"))}</h2>${managerHours(planned,extraMinutes(month))}</section>
+    ${extrasPanel()}
     ${closingPanel()}
     ${monthlyPeople(planned)}`;
 }
@@ -526,10 +545,10 @@ function invitePanel() {
 }
 function memberLine(person,shifts) {
   const own=shifts.filter(s=>s.worker===person.id), limit=limits(person), outcomes=shiftOutcomeCounts(person);
-  const unused=![...state.shifts,...state.availability,...(state.requests||[]),...(state.outcomes||[])].some(s=>s.worker===person.id || s.absent===person.id);
+  const unused=![...state.shifts,...state.availability,...(state.requests||[]),...(state.outcomes||[]),...(state.extras||[])].some(s=>s.worker===person.id || s.absent===person.id);
   return line({id:"member-"+person.id,title:nameTag(person),text:person.name?`${plural(own.length,"směna","směny","směn")} · ${total(own)}`:escapeText(person.email),
     side:limit.warning?status(limit.warning,"alert","Limit"):"",
-    body:`${managerHours(own)}
+    body:`${managerHours(own,extraMinutes(month,person.id))}
       <div class="limits"><div><small>Rok ${shownYear()}</small>${limit.year}</div><div><small>${monthTitle()} · odhad</small>${limit.month}</div></div>
       <dl class="outcomes"><dt>Zrušil brigádník</dt><dd>${outcomes.own}</dd><dt>Zrušil vedoucí</dt><dd>${outcomes.manager}</dd><dt>Nedorazil</dt><dd>${outcomes.noShow}</dd></dl>
       ${own.length?fold("shifts-"+person.id,"calendar",`Směny v měsíci (${own.length})`,own.map(shift=>`<button type="button" class="line" data-day="${shift.day}" data-gap="${shift.id}"><span class="line-main">${dateTile(shift.day)}

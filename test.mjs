@@ -136,7 +136,7 @@ assert.equal((await read(helper)).outcomes,undefined);
 assert.equal((await read(phone)).shifts.length,0);
 console.log("Two sessions, schedule sync, validation, conflict, hours, absence and removal OK");
 import vm from "node:vm";
-const bounds={firstDay:"2027-01-01",lastDay:"2027-12-31"};
+const bounds={firstDay:"2027-01-01",lastDay:"2027-12-31",openUntil:"2027-02-28"};
 // The page in a browser without a screen. "answer" is the state from the server, or a function used as fetch.
 async function openPage(search,answer,extra={}) {
   const elements=new Map(), handlers={};
@@ -992,7 +992,7 @@ env.STAFF_LOGIN_ENABLED="yes";
     const {view,run}=await openPage(`?pohled=${role}&cast=profil`,{...data,muted:data.role==="worker"?["decision"]:[]});
     assert.match(view.innerHTML,/<h1>Můj profil<\/h1>.*Které e-maily mi mají chodit.*přihlašovací kód/s);
     const offered=[...view.innerHTML.matchAll(/data-notice="(\w+)" (checked)?/g)].map(([,notice,on])=>[notice,Boolean(on)]);
-    assert.deepEqual(offered,role==="vedouci"?["availability","offer","absence","registration"].map(notice=>[notice,true]):[["confirmation",true],["decision",false],["offers",true]]);
+    assert.deepEqual(offered,role==="vedouci"?["availability","offer","absence","registration"].map(notice=>[notice,true]):[["confirmation",true],["decision",false],["offers",true],["month",true]]);
     const send=data=>role==="vedouci"?write(desktop,"setNotice",data):act(2,cookie,{action:"setNotice",...data});
     for(const [notice] of offered) for(const on of [false,true]) await send({notice,on});
     assert.equal(run('tab'),"profil");
@@ -1055,6 +1055,66 @@ env.STAFF_LOGIN_ENABLED="yes";
   await act(2,two,{action:"setNotice",notice:"confirmation",on:true});
   fixtureNow=real;
   console.log("Shift written straight to a person, also afterwards with the hours OK");
+}
+
+{
+  // Hours which do not belong to any shift. The manager writes them, they are approved at once and take no place.
+  const real=fixtureNow;
+  fixtureNow=Date.parse("2027-01-13T10:00:00Z");
+  const entry={worker:b.id,day:"2027-01-12",hours:"2.5",reason:"Inventura <b>"};
+  await act(2,two,{action:"addHours",...entry},403);
+  const {account}=await read(desktop);
+  for(const wrong of [{worker:""},{worker:account},{worker:"nobody"},{day:"2027-01-14"},{day:"2026-12-31"},{day:undefined},{hours:"0"},{hours:"-1"},{hours:"101"},{hours:"x"},{hours:[2]},{hours:undefined},{reason:" "},{reason:"x".repeat(251)}])
+    await write(desktop,"addHours",{...entry,...wrong},400);
+  const before=await read(desktop), row=plan=>plan.reports["2027-01"].rows.find(line=>line.name===before.members.find(p=>p.id===b.id).name);
+  const after=await write(desktop,"addHours",entry), added=after.extras.at(-1);
+  assert.deepEqual([added.worker,added.day,added.minutes,added.reason],[b.id,"2027-01-12",150,"Inventura <b>"]);
+  assert.deepEqual([row(after).worked-row(before).worked,row(after).approved-row(before).approved],[150,150]);
+  assert.deepEqual(after.reports["2027-01"].issues,before.reports["2027-01"].issues);
+  assert.deepEqual(after.shifts,before.shifts);
+
+  // The person sees it, somebody else does not.
+  const own=await mine(2,two);
+  assert.deepEqual(own.extras,[{id:added.id,day:"2027-01-12",minutes:150,reason:"Inventura <b>"}]);
+  assert.deepEqual((await mine(4,four)).extras,[]);
+  const page=await openPage("?pohled=brigadnik&cast=hodiny",{...own,shifts:[],ownOutcomes:[]});
+  assert.match(page.view.innerHTML,/Hodiny mimo směny<span class="count">1<.*2,5 h.*Inventura &lt;b&gt;/s);
+  page.run('hoursMonth="2027-01";draw()');
+  assert.match(page.view.innerHTML,/Schváleno<\/span><strong[^>]*>2,5 h|Schváleno.{0,80}2,5 h/s);
+  const hoursPage=await openPage("?pohled=vedouci&cast=hodiny",after);
+  assert.match(hoursPage.view.innerHTML,/Hodiny mimo směny<span class="count">2,5 h<.*Inventura &lt;b&gt;.*data-action="removeHours".*data-action="addHours".*max="2027-01-13"/s);
+
+  // Somebody with such hours cannot be deleted. Once removed they are gone everywhere and nobody removes them twice.
+  assert.match((await write(desktop,"deleteMember",{id:b.id},400)).error,/archivaci/);
+  await act(2,two,{action:"removeHours",id:added.id},403);
+  const removed=await write(desktop,"removeHours",{id:added.id});
+  assert.deepEqual([removed.extras.length,row(removed)],[before.extras.length,row(before)]);
+  await write(desktop,"removeHours",{id:added.id},400);
+  fixtureNow=real;
+  console.log("Hours written outside of shifts go to the report and to the person OK");
+}
+
+{
+  // On the first day of a month workers hear that another one has opened, once and in the morning.
+  const outbound=[], real=fixtureNow;
+  globalThis.fetch=async(_,options)=>{outbound.push(JSON.parse(options.body));return {ok:true}};
+  const tick=async now=>{fixtureNow=Date.parse(now);outbound.length=0;await worker.tick(env);return outbound.filter(m=>/Zadej si/.test(m.subject)).map(m=>m.to[0]).sort()};
+  db.exec("DELETE FROM settings WHERE key='month_announced'");
+  // A new installation only remembers where it is.
+  assert.deepEqual(await tick("2027-01-20T10:00:00Z"),[]);
+  assert.deepEqual(await tick("2027-01-31T22:59:00Z"),[]);
+  await act(2,two,{action:"setNotice",notice:"month",on:false});
+  assert.deepEqual(await tick("2027-02-01T07:59:00Z"),[]);
+  const everybody=(await read(desktop)).members.filter(p=>p.role==="worker"&&p.active&&p.name&&p.id!==b.id).map(p=>p.email).sort();
+  assert.deepEqual(await tick("2027-02-01T08:00:00Z"),everybody);
+  assert.match(outbound[0].subject,/Zadej si směny na duben 2027$/);
+  assert.match(outbound[0].text,/pohled=brigadnik&cast=pridat&den=2027-04-01.*vypnout.*Můj profil/s);
+  assert.deepEqual(await tick("2027-02-01T09:00:00Z"),[]);
+  // The server was off on the first day, so it catches up later.
+  assert.deepEqual(await tick("2027-03-04T12:00:00Z"),everybody);
+  await act(2,two,{action:"setNotice",notice:"month",on:true});
+  fixtureNow=real;
+  console.log("Reminder of another month for those who want it OK");
 }
 
 {
@@ -1203,10 +1263,27 @@ env.STAFF_LOGIN_ENABLED="yes";
   delete env.TEST_SKIP_AVAILABILITY_WINDOW;
   const regular=await act(2,two,{action:"availability",day:"2027-01-21",start:"08:15",end:"09:45"});
   assert.ok(regular.availability.some(a=>a.day==="2027-01-21" && a.start===495 && a.end===585));
-  await act(2,two,{action:"availability",day:"2027-02-21",start:"08:15",end:"09:45"},400);
-  const later=(await write(desktop,"shift",{day:"2027-02-22",start:"08:00",end:"12:00",duty:"returns"})).shifts.at(-1);
-  assert.ok(!(await mine(2,two)).shifts.some(s=>s.id===later.id));
-  await act(2,two,{action:"requestOffer",id:later.id},400);
+  // It is December, so people apply until the end of February, on the first day of the month as well as on the last one.
+  const today=fixtureNow;
+  const edge=await write(desktop,"shift",{day:"2027-02-26",start:"08:00",end:"12:00",duty:"returns"}), last=edge.shifts.at(-1);
+  const next=(await write(desktop,"shift",{day:"2027-03-01",start:"08:00",end:"12:00",duty:"returns"})).shifts.at(-1);
+  for(const now of ["2026-11-30T23:00:00Z","2026-12-31T22:59:00Z"]) {
+    fixtureNow=Date.parse(now);
+    const seen=await mine(2,two);
+    assert.equal(seen.openUntil,"2027-02-28");
+    assert.deepEqual([last,next].map(shift=>seen.shifts.some(s=>s.id===shift.id)),[true,false]);
+    assert.ok(seen.crew["2027-02-28"]&&!seen.crew["2027-03-01"]);
+    const id=(await act(2,two,{action:"availability",day:"2027-02-28",start:"08:15",end:"09:45"})).availability.at(-1).id;
+    await act(2,two,{action:"withdraw",id});
+    await act(2,two,{action:"availability",day:"2027-03-01",start:"08:15",end:"09:45"},400);
+    await act(2,two,{action:"requestOffer",id:next.id},400);
+  }
+  // March opens at midnight in Prague.
+  fixtureNow=Date.parse("2026-12-31T23:00:00Z");
+  assert.equal((await mine(2,two)).openUntil,"2027-03-31");
+  await act(2,two,{action:"withdraw",id:(await act(2,two,{action:"availability",day:"2027-03-31",start:"08:15",end:"09:45"})).availability.at(-1).id});
+  fixtureNow=today;
+  for(const {id} of [last,next]) await write(desktop,"remove",{id});
   console.log("Běžný brigádník může plánovat v povoleném období a pozdější nabídky nevidí.");
 }
 
@@ -1310,7 +1387,7 @@ env.STAFF_LOGIN_ENABLED="yes";
   assert.deepEqual([revision,firstDay,lastDay],[42,"2027-01-01","2027-12-31"]);
   assert.equal(plan.members.at(-1).id,account);
   assert.deepEqual({...plan,members:workers(plan)},{...payload,capacity:{...payload.capacity,past:{}},registrations:payload.registrations.map(r=>({...r,group:"boys"})),
-    muted:[],
+    muted:[], extras:[],
     members:[{...payload.members[0],role:"worker",muted:[]},{...payload.members[1],role:"worker",group:"boys",hourlyRate:null,rateHistory:[],muted:[]}],
     availability:[{...payload.availability[0],worker:"preview"},payload.availability[1]],
     shifts:[{...preview,worker:"preview",duty:"packing",reported:preview.actual,changes:[]},approved,
@@ -1448,8 +1525,8 @@ env.STAFF_LOGIN_ENABLED="yes";
 
 {
   // The next year needs no change of the code.
-  // It opens in December, Prague time.
-  for(const [now,last] of [["2027-01-01T12:00:00Z","2027-12-31"],["2027-11-30T22:59:00Z","2027-12-31"],["2027-11-30T23:00:00Z","2028-12-31"]]) {
+  // It opens in November together with January, Prague time.
+  for(const [now,last] of [["2027-01-01T12:00:00Z","2027-12-31"],["2027-10-31T22:59:00Z","2027-12-31"],["2027-10-31T23:00:00Z","2028-12-31"]]) {
     fixtureNow=Date.parse(now);
     assert.equal((await read(await login())).lastDay,last);
   }
@@ -1462,7 +1539,7 @@ env.STAFF_LOGIN_ENABLED="yes";
   const day="2028-01-10", slot={day,start:"08:00",end:"13:00"};
   const offered=await act(2,worker2,{action:"availability",...slot});
   assert.equal(offered.lastDay,"2028-12-31");
-  await act(2,worker2,{action:"availability",...slot,day:"2028-02-10"},400);
+  await act(2,worker2,{action:"availability",...slot,day:"2028-03-10"},400);
   const id=offered.availability.find(item=>item.day===day).id;
   const planned=await write(manager,"shift",{...slot,id});
   const shift=planned.shifts.find(item=>item.day===day);
@@ -1472,9 +1549,14 @@ env.STAFF_LOGIN_ENABLED="yes";
   await write(manager,"approveHours",{id:shift.id});
   db.exec("UPDATE sessions SET expires=expires+4000000");
   fixtureNow=Date.parse("2028-01-31T12:00:00Z");
+  const extra={worker:shift.worker,day:"2028-01-20",hours:"2",reason:"Inventura"};
+  const {id:written}=(await write(manager,"addHours",extra)).extras.at(-1);
   const closed=await write(manager,"closeMonth",{month:"2028-01"});
+  // A closed month keeps the hours written outside of shifts as they are.
+  await write(manager,"addHours",extra,423);
+  await write(manager,"removeHours",{id:written},423);
   fixtureNow=Date.parse("2027-12-20T12:00:00Z");
-  assert.equal(closed.reports["2028-01"].rows.find(row=>row.approved).approved,300);
+  assert.equal(closed.reports["2028-01"].rows.find(row=>row.approved).approved,420);
   assert.ok(closed.reports["2027-07"].rows.length);
   const file=await call({revision:closed.revision,action:"exportHours",month:"2028-01"},manager);
   assert.match(file.headers.get("content-disposition"),/YourGames_Leden_2028/);
@@ -1486,7 +1568,9 @@ env.STAFF_LOGIN_ENABLED="yes";
   assert.match(january,/data-month="2028-02" aria-label="Další měsíc"/);
   assert.match(january,/Uzavřeno · revize 1/);
   // Yearly hours start again in January.
-  assert.match(january,/5 h \/ 300 h/);
+  assert.match(january,/7 h \/ 300 h/);
+  assert.match(january,/Hodiny mimo směny<span class="count">2 h</);
+  assert.doesNotMatch(january,/data-action="(add|remove)Hours"/);
   assert.match(await show("?pohled=vedouci&cast=kalendar",closed),/<option value="2027-12" selected>/);
   assert.match(await show("?pohled=vedouci&cast=kalendar&den=2031-05-05",closed),/<option value="2028-12" selected>/);
   console.log("Planning, closing and export continue in the next year OK");

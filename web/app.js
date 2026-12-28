@@ -98,6 +98,8 @@ function announce(data,result) {
     remove:"Volná směna zrušena.",
     setDuty:"Činnost změněna.",
     noShow:"Zapsáno jako Nedorazil.",
+    addHours:"Hodiny připsány.",
+    removeHours:"Hodiny odebrány.",
     clearActual:"Docházka smazána.",
     setDayClosed:data.closed?"Den je zavřený pro nové směny.":"Den je znovu otevřený.",
     editAvailability:"Čas změněn."
@@ -383,6 +385,7 @@ const questions={
   clearActual:["Smazat docházku?","Zapsané hodiny se odstraní.","Smazat docházku",true],
   remove:["Zrušit volnou směnu?","Zmizí z rozpisu i z nabídky brigádníkům.","Zrušit směnu",true],
   noShow:["Označit jako Nedorazil?","Směna zmizí z rozpisu a zapíše se brigádníkovi do historie.","Nedorazil",true],
+  removeHours:["Odebrat připsané hodiny?","Zmizí z výkazu i z hodin brigádníka.","Odebrat hodiny",true],
   reopenHours:["Odemknout docházku?","Hodiny bude potřeba znovu schválit.","Odemknout"],
   deleteMember:["Smazat člověka?","Nemá žádné směny. Záznam se smaže natrvalo.","Smazat",true],
   resetTrial:["Vynulovat zkoušku?","Vynuluje se jen zkouška registrace, rozpis zůstane beze změny.","Vynulovat"]

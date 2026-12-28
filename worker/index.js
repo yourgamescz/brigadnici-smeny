@@ -303,10 +303,12 @@ async function handleRequest(request, env) {
 export default {
   // Work which does not wait for a request. "quiet" is how long nothing new may be offered before workers get the message.
   async tick(env, quiet) {
-    try {
-      await announceOffers(env,quiet);
-    } catch (error) {
-      logError("volné směny se neoznámily", error);
+    for (const announce of [() => announceOffers(env,quiet), () => announceMonth(env)]) {
+      try {
+        await announce();
+      } catch (error) {
+        logError("oznámení brigádníkům se neodeslalo", error);
+      }
     }
   },
   async fetch(request, env) {

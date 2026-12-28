@@ -1,7 +1,7 @@
 const workerActions = ["setNotice","availability","editAvailability","withdraw","requestOffer","withdrawOffer","accept","absence","actual","clearActual"];
 const managerActions = ["setNotice",...teamActions,"approveRegistration","rejectRegistration","rotateInvite","closeMonth","reopenMonth","exportHours",
   "grantCancellation","denyCancellation","weekCapacity","dayCapacity","resetCapacity","setDayClosed","approveHours","reopenHours","replace",
-  "approve","shift","assign","setDuty","reschedule","remove","cancelShift","resendCancellation","noShow","actual","clearActual"];
+  "approve","shift","assign","setDuty","reschedule","remove","cancelShift","resendCancellation","noShow","actual","clearActual","addHours","removeHours"];
 
 const stale = () => reply({error:"Tenhle záznam se mezitím změnil. Zkontroluj aktuální údaje a zkus to znovu."},409);
 const invalid = (error) => reply({error},400);
@@ -112,6 +112,20 @@ async function announceOffers(env, quiet=600) {
   }
 }
 
+// Another month opens on the first day of each month and workers hear about it in the morning.
+// The very first run only remembers where it starts.
+async function announceMonth(env) {
+  const found = transaction(env.DB,"IMMEDIATE",() => {
+    const now = pragueNow(), month = lastOpenMonth(now), known = announcedMonth(env.DB);
+    if (known >= month || known && now.minutes < 9*60) return;
+    markMonthAnnounced(env.DB,month);
+    return known && {month,plan:loadPlan(env.DB).plan};
+  });
+  if (!found) return;
+  const {month,plan} = found;
+  for (const person of plan.members) if (person.name && activeWorker(plan,person.id)) await openMonthMail(env,plan,person,month);
+}
+
 // Everybody decides only about their own e-mails.
 function setNotice(user, {notice,on}) {
   if (!optionalNotices[user.role].includes(notice) || typeof on !== "boolean") return invalid("Tenhle e-mail vypnout nejde.");
@@ -194,6 +208,7 @@ function apply(env, plan, actor, data) {
   if (action === "approve") return approveAvailability(env,plan,actor,data);
   const error = ["weekCapacity","dayCapacity","resetCapacity","setDayClosed"].includes(action) ? setCapacity(plan,data)
     : teamActions.includes(action) ? manage(plan,data,actor)
+    : ["addHours","removeHours"].includes(action) ? extraHours(plan,data)
     : change(plan,data,actor);
   if (error) return invalid(error);
 

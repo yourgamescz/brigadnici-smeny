@@ -72,7 +72,7 @@ function monthGlance() {
   const shown = now<first?first:now;
   const planned = ownShifts().filter(s=>s.day.startsWith(shown+"-"));
   return `<section class="panel"><div class="split"><h2>${monthLabels[Number(shown.slice(5))-1]}${count(plural(planned.length,"směna","směny","směn"))}</h2>
-    <button type="button" class="plain onward" data-tab="hodiny">Podrobně${icon("right")}</button></div>${workerMonthHours(planned)}</section>`;
+    <button type="button" class="plain onward" data-tab="hodiny">Podrobně${icon("right")}</button></div>${workerMonthHours(planned,shown)}</section>`;
 }
 
 function waitingLines() {
@@ -200,7 +200,7 @@ function addShifts() {
   const days = ordered().map(entry=>shortDate(entry.day));
   return `<h1>Přidat směny</h1>
     ${duo([`<section class="panel">${monthSwitch(months,month,"month")}
-      <p class="hint">${locked()?"Měsíc je uzavřený.":months.includes(month)?"Klepni na dny, kdy můžeš přijít.":"Na tenhle měsíc se teď přihlásit nejde."}</p>
+      <p class="hint">${locked()?"Měsíc je uzavřený.":months.includes(month)?`Klepni na dny, kdy můžeš přijít. Zadávat jde do ${shortDate(state.openUntil)}`:"Na tenhle měsíc se teď přihlásit nejde."}</p>
       ${workerCalendar()}</section>`],[dayDetail(),freeShifts()],"wide-left")}
     ${days.length?`<section class="selection"><div><strong role="status">Vybráno: ${plural(days.length,"den","dny","dnů")}</strong>
       <small>${days.slice(0,5).join(", ")}${days.length>5?" a další":""}</small></div>
@@ -265,11 +265,11 @@ function refreshTimes() {
 /* Hodiny */
 
 let hoursMonth = "";
-function workerMonthHours(planned) {
-  const logged=planned.filter(shift=>shift.actual);
-  return hoursSummary({planned:minutesOf(planned), worked:minutesOf(logged.map(shift=>shift.reported||shift.actual)),
+function workerMonthHours(planned,shown) {
+  const logged=planned.filter(shift=>shift.actual), extra=extraMinutes(shown);
+  return hoursSummary({planned:minutesOf(planned), worked:extra+minutesOf(logged.map(shift=>shift.reported||shift.actual)),
     waiting:minutesOf(logged.filter(shift=>!shift.approved).map(shift=>shift.actual)),
-    approved:minutesOf(logged.filter(shift=>shift.approved).map(shift=>shift.actual))});
+    approved:extra+minutesOf(logged.filter(shift=>shift.approved).map(shift=>shift.actual))});
 }
 const corrected = shift => Boolean(shift.reported && shift.actual && range(shift.reported)!==range(shift.actual));
 function workedLine(shift) {
@@ -291,10 +291,11 @@ function workedHours() {
   const worked = planned.filter(s=>s.actual||shiftOver(s));
   const outcomes = (state.ownOutcomes||[]).filter(inMonth).sort(compare);
   return `<h1>Hodiny</h1>
-    <section class="panel">${monthSwitch(monthsBetween(first,last),hoursMonth,"hours")}${workerMonthHours(planned)}
+    <section class="panel">${monthSwitch(monthsBetween(first,last),hoursMonth,"hours")}${workerMonthHours(planned,hoursMonth)}
       ${planned.some(corrected)?'<p class="hint">Odpracováno je podle tvých zápisů, schváleno i s opravami od vedoucího.</p>':""}
       ${locked(hoursMonth)?'<p class="hint">Měsíc je uzavřený, hodiny už se nemění.</p>':""}</section>
     ${section("Odpracované směny",worked.map(workedLine))||'<p class="hint">V tomhle měsíci zatím nemáš odpracovanou směnu.</p>'}
+    ${section("Hodiny mimo směny",extrasIn(hoursMonth).map(e=>line({day:e.day,title:hours(e.minutes),text:escapeText(e.reason),side:workerStatus("approved")})))}
     ${section("Zrušené směny",outcomes.map(outcomeLine))}`;
 }
 

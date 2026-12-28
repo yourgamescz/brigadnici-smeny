@@ -19,6 +19,10 @@ function monthlyReport(plan,month) {
     }
     totals.set(s.worker,line);
   }
+  for(const {worker,minutes} of plan.extras.filter(entry=>forMonth(month,entry))) {
+    const line=totals.get(worker)||{worked:0,approved:0};
+    totals.set(worker,{worked:line.worked+minutes,approved:line.approved+minutes});
+  }
   const rows=plan.members.filter(p=>(p.active && p.name && p.role==="worker")||totals.has(p.id)).map(p=>({
     name:p.name,worked:totals.get(p.id)?.worked||0,approved:totals.get(p.id)?.approved||0
   })).sort((a,b)=>a.name.localeCompare(b.name,"cs"));
@@ -50,5 +54,5 @@ function monthAction(plan,data) {
 function frozenRecords(plan) {
   const locked=entry=>plan.closed[entry.day.slice(0,7)];
   return JSON.stringify([plan.shifts.filter(locked),plan.availability.filter(locked),
-    plan.requests.filter(locked),plan.offerRequests.filter(locked),plan.outcomes.filter(locked),Object.entries(plan.capacity.days).filter(([day])=>locked({day})),Object.entries(plan.capacity.closedDays||{}).filter(([day])=>locked({day}))]);
+    plan.requests.filter(locked),plan.offerRequests.filter(locked),plan.outcomes.filter(locked),plan.extras.filter(locked),Object.entries(plan.capacity.days).filter(([day])=>locked({day})),Object.entries(plan.capacity.closedDays||{}).filter(([day])=>locked({day}))]);
 }
