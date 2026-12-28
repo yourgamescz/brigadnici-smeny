@@ -325,7 +325,7 @@ console.log("29 days across two months, one digest, invalid batches fully reject
 }
 for (const path of ["/","/prihlaseni"]) {
   const page=await (await call(undefined,phone,path)).text();
-  assert.match(page,/<strong>Rozpis Směn<\/strong>/);
+  assert.match(page,/<strong>Rozpis směn<\/strong>/);
   assert.match(page,/src="\/gorila.webp"/);
 }
 const logo=await call(undefined,phone,"/gorila.webp");
