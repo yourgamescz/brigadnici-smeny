@@ -17,7 +17,11 @@ Zadání často píše někdo, kdo není programátor. Mluv česky a jednoduše,
 
 ## Jak pracovat
 
-1. **Začni z nejnovější verze:** `git fetch origin`, pak `git switch -c kratky-nazev origin/main`. Na projektu dělá víc lidí. Když ve složce najdeš neuložené změny, které nejsou tvoje, zeptej se, co s nimi.
+1. **Nejdřív si stáhni nejnovější verzi**, na projektu dělá víc lidí. Udělej to před každým úkolem, i když jsi tu pracoval před chvílí.
+   - Vždycky začni `git status` a `git fetch origin`. Když ve složce najdeš neuložené změny, které nejsou tvoje, zeptej se, co s nimi.
+   - Nový úkol: `git switch -c kratky-nazev origin/main`.
+   - Pokračuješ v rozdělané větvi: commitni, co máš, a dej `git merge origin/main`. Pak restartuj `npm run dev` a spusť `npm test`.
+   - Při konfliktu nezahazuj cizí změny. Zachovej záměr obou stran, a když si odporují, zeptej se člověka, co má platit.
 2. **Když zadání není jasné** nebo mění pravidla, napiš krátký návrh a počkej na odpověď.
 3. **Uprav kód a k němu testy.** Ke každé změně pravidla nebo oprávnění patří test. Test, který neprochází, nemaž ani neobcházej. Buď je chyba v kódu, nebo se změnilo zadání, a to řekni.
 4. **Spusť `npm test`** a změnu si vyzkoušej v prohlížeči v obou rolích, na šířce 375 px i na počítači.
