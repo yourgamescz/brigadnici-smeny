@@ -1,6 +1,7 @@
 const address = () => "?pohled="+(workerView?"brigadnik":"vedouci")+"&cast="+tab+"&den="+selectedDay;
 function draw() {
   dirty = false;
+  if(onlyLooks()) tab = "kalendar";
   keepDayInPlan();
   view.innerHTML = workerView ? workerPage() : managerPage();
   history.replaceState(null,"",address());
@@ -124,9 +125,9 @@ async function sync(data,{applyRemote=false}={}) {
       state=undefined;
       clearRemoteChange();
       view.innerHTML="";
-      // Everyone has one view. Only a manager is sent back from here, so the two addresses cannot loop.
+      // Everyone has one view. Only those who have the other one are sent back from here, so the two addresses cannot loop.
       if(!workerView) location.replace("/?pohled=brigadnik");
-      else if((await res.json()).role==="manager") location.replace("/?pohled=vedouci");
+      else if((await res.json()).role) location.replace("/?pohled=vedouci");
       else { syncLabel.textContent=""; message("Tenhle účet nemá přístup k rozpisu. Ozvi se vedoucímu, nebo se odhlas a použij jiný e-mail.",true); }
       return;
     }

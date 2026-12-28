@@ -61,10 +61,10 @@ function manage(plan,data,actor) {
   if(email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     return "Vyplň platný e-mail.";
   const role=data.role??person?.role??"worker";
-  if(!["worker","manager"].includes(role)) return "Neplatná role.";
+  if(!["worker","viewer","manager"].includes(role)) return "Neplatná role.";
   if(self && (role!=="manager" || email!==person.email))
     return "Svoji roli ani přihlašovací e-mail si změnit nemůžeš. Může to udělat jiný vedoucí.";
-  if(person?.role==="worker" && role==="manager" && upcoming())
+  if(person?.role==="worker" && role!=="worker" && upcoming())
     return "Před změnou role dořeš potvrzené směny, které ještě neskončily.";
   if(members.some(p=>p!==person && p.role==="manager" && p.email===email)) return "Tento e-mail patří vedoucímu.";
   if(plan.registrations.some(r=>r.email===email)) return "Tento e-mail už čeká na schválení v žádostech.";
@@ -218,7 +218,20 @@ function workerCrew(plan,actor,now) {
   }));
 }
 
+// Who comes when and what is free, for somebody who only looks. Whatever is not listed here stays with the managers:
+// e-mails, rates, attendance, reasons and requests.
+function projectOverview(plan) {
+  const shifts=plan.shifts.map(({id,day,start,end,status,worker,duty})=>({id,day,start,end,status,worker,duty}));
+  const planned=new Set(shifts.map(shift=>shift.worker));
+  return {
+    role:"viewer", firstDay:plan.firstDay, lastDay:plan.lastDay, capacity:plan.capacity,
+    closed:Object.fromEntries(Object.entries(plan.closed).map(([month,{week}])=>[month,{week}])),
+    members:plan.members.filter(person=>planned.has(person.id)).map(({id,name,group,active,role})=>({id,name,group,active,role})),
+    shifts, availability:[]
+  };
+}
 function project(plan,actor) {
+  if(actor.role==="viewer") return projectOverview(plan);
   if(actor.manager) {
     const replacements=Object.fromEntries(plan.shifts.filter(s=>s.status==="open")
       .map(s=>[s.id,candidates(plan,s).map(a=>a.id)]));

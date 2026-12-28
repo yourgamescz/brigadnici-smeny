@@ -178,21 +178,21 @@ function authorize(env, session, { mine, trial }) {
   if (!session) return expired();
   const { email } = session;
   const member = findMember(env.DB, email);
-  const manager = member?.role === "manager";
-  if (!manager && (trial || !mine || env.STAFF_LOGIN_ENABLED !== "yes")) return { denied: forbidden() };
+  const manager = member?.role === "manager", viewer = member?.role === "viewer";
+  if (!manager && (trial || (!mine && !viewer) || env.STAFF_LOGIN_ENABLED !== "yes")) return { denied: forbidden() };
   if (!member) {
     if (!sessionHolds(session)) return expired();
     return registrationEnabled(env) ? { actor: { applicant: email } } : { denied: forbidden() };
   }
   if (!member.active) return { denied: forbidden() };
   if (!sessionHolds(session, member)) return expired();
-  const account = { account: member.id, version: member.version };
-  if (!manager) return { actor: { manager: false, id: member.id, ...account,
+  const account = { account: member.id, version: member.version, role: member.role };
+  if (!manager && !viewer) return { actor: { manager: false, id: member.id, ...account,
     limitWindow: env.TEST_SKIP_AVAILABILITY_WINDOW !== "yes" } };
   if (trial) return { actor: { manager: !mine, email } };
-  // The role tells the browser to open the manager's view instead.
-  if (mine) return { denied: reply({ error: "Tahle stránka je jen pro brigádníky.", role: "manager" }, 403) };
-  return { actor: { manager: true, ...account } };
+  // The role tells the browser to open the other view instead.
+  if (mine) return { denied: reply({ error: "Tahle stránka je jen pro brigádníky.", role: member.role }, 403) };
+  return { actor: { manager, ...account } };
 }
 
 const routes = new Map([

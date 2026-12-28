@@ -38,10 +38,10 @@ async function schedule(env, actor, data) {
   return reply({...project(plan,actor),revision,notification});
 }
 
-const isStaff = (actor) => !actor.manager && !actor.applicant;
+const isStaff = (actor) => actor.role === "worker";
 // Checked again inside the transaction, the role may have changed since the request came.
 const currentUser = (plan, actor) => plan.members.find(person => person.active && person.id === actor.account &&
-  person.version === actor.version && person.role === (isStaff(actor) ? "worker" : "manager"));
+  person.version === actor.version && person.role === actor.role);
 const waitingRoom = (plan, actor, revision) => reply({
   registration:plan.registrations.some(request => request.email === actor.applicant) ? "pending" : "new",
   revision
@@ -64,7 +64,9 @@ function handle(env, plan, actor, data, revision, changedAt) {
   if (!user) return forbidden();
   if (isStaff(actor) && !user.name) return completeProfile(user,data);
 
-  if (!(actor.manager ? managerActions : workerActions).includes(data.action)) return forbidden();
+  // Somebody who only looks has no actions at all.
+  const allowed = {manager:managerActions,worker:workerActions}[actor.role] || [];
+  if (!allowed.includes(data.action)) return forbidden();
   if (outdated(data,revision,changedAt)) return stale();
   if (!actor.manager && !ownsRecord(plan,actor,data)) return forbidden();
 

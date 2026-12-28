@@ -87,7 +87,7 @@ Pro Ubuntu 24.04 s nainstalovaným `cloudflared`, příkazy spouštěj jako root
 
 ## Vedoucí
 
-Vedoucí se přidávají a odebírají v aplikaci v části **Vedoucí**. Svůj vlastní účet si nikdo změnit nemůže, aby nezůstal rozpis bez vedoucího. Když se vedoucí nedostane ke svému e-mailu, přidej nový příkazem z kroku 5. Když ten e-mail už v rozpisu je, dostane roli vedoucího.
+Vedoucí a manažeři (ti rozpis jen vidí) se přidávají a odebírají v aplikaci v záložce **Lidé**, část **Vedoucí a manažeři**. Svůj vlastní účet si nikdo změnit nemůže, aby nezůstal rozpis bez vedoucího. Když se vedoucí nedostane ke svému e-mailu, přidej nový příkazem z kroku 5. Když ten e-mail už v rozpisu je, dostane roli vedoucího.
 
 ## E-maily
 

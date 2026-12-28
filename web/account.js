@@ -7,7 +7,7 @@
   const menuButton = area.querySelector("#account-button");
   const menu = area.querySelector("#account-menu");
   const signOut = area.querySelector("#sign-out");
-  const roles = { manager: "Vedoucí", worker: "Brigádník", applicant: "Registrace" };
+  const roles = { manager: "Vedoucí", viewer: "Manažer", worker: "Brigádník", applicant: "Registrace" };
 
   function initials(name) {
     const words = name.split(/\s+/).filter(Boolean);
@@ -33,7 +33,7 @@
     const signedIn = document.querySelector("#signed-in");
     if (!signedIn) return;
     signedIn.querySelector("strong").textContent = label;
-    signedIn.querySelector("a").href = "/?pohled=" + (account.role === "manager" ? "vedouci" : "brigadnik");
+    signedIn.querySelector("a").href = "/?pohled=" + (["manager", "viewer"].includes(account.role) ? "vedouci" : "brigadnik");
     signedIn.hidden = false;
   }
 

@@ -4,7 +4,7 @@ Pokyny pro AI agenty i lidi, kteří na projektu pracují. Pracovní verze, upra
 
 ## O co jde
 
-Plánování směn brigádníků YourGames: žádost o směnu → potvrzení vedoucím → docházka → schválení hodin → uzávěrka měsíce a Excel pro účetní. Dvě role: vedoucí a brigádník.
+Plánování směn brigádníků YourGames: žádost o směnu → potvrzení vedoucím → docházka → schválení hodin → uzávěrka měsíce a Excel pro účetní. Role jsou tři: vedoucí, brigádník a manažer, který rozpis jen vidí.
 
 **Principy plánování jsou dané a odladěné.** Neměň, kdo co smí, kdy vzniká směna ani jak se schvalují hodiny, pokud to není výslovně zadané.
 
@@ -69,7 +69,8 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 
 ## Přihlášení a registrace
 
-- Role je u člověka v tabulce `members`: `manager` (vedoucí), nebo `worker` (brigádník). Do nastavení serveru e-maily vedoucích nepatří.
+- Role je u člověka v tabulce `members`: `manager` (vedoucí), `worker` (brigádník), nebo `viewer` (manažer). Pozor, `manager` není manažer.
+- Manažer vidí jen kalendář: kdo kdy přijde, činnost, kapacitu a volné směny. Co dostane, vyjmenovává `projectOverview()`, žádnou akci povolenou nemá a upozornění mu nechodí. Nepatří k němu e-maily, sazby, docházka, důvody ani žádosti. Do nastavení serveru e-maily vedoucích nepatří.
 - Svoji roli, přihlašovací e-mail ani účet si vedoucí sám změnit nemůže, aby rozpis nezůstal bez vedoucího.
 - Přihlašuje se jen e-mailem a jednorázovým kódem. Hlavičkám od hostingu se nevěří.
 - Nový brigádník přichází přes `/registrace/<token>`. Přístup k rozpisu dostane až po schválení vedoucím.
@@ -82,6 +83,7 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 - Brigádník používá hlavně mobil. Každou obrazovku zkontroluj na šířce 375 px i na počítači.
 - Každá role má svoje záložky, na mobilu dole, na počítači v liště. Každá věc patří jen do jedné z nich, podrobnosti se rozbalují až klepnutím.
   - Brigádník: Moje směny (co ho čeká a co má udělat), Přidat směny (dny, pak čas) a Hodiny.
+  - Manažer: jen Kalendář bez tlačítek, proto žádné záložky nemá. V kódu to hlídá `onlyLooks()`.
   - Vedoucí: Přehled (příštích 7 dní a všechno, co čeká na rozhodnutí, rovnou s tlačítky), Kalendář (měsíc a vybraný den), Hodiny (uzávěrka ve třech krocích a výkaz) a Lidé.
 - Seznamy a bloky skládej ze `section()`, `line()`, `fold()` a `duo()` ve `web/shared.js`. Co má `keep()`, zůstane po překreslení otevřené. Tlačítko mezi řádky `fold()` má třídu `fold-action`, aby vypadalo stejně.
 - Všechno začíná u levého okraje, i přihlášení, registrace a prázdné stavy. Na střed je jen text na tlačítku a číslo v malém políčku.

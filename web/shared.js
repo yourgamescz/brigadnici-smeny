@@ -17,6 +17,9 @@ function tabFrom(search) {
   return !workerView && params.has("vypadek") ? "kalendar" : Object.keys(tabs)[0];
 }
 let tab = tabFrom(location.search);
+// Somebody who only looks has the calendar of the managers without anything to change.
+const onlyLooks = () => state?.role === "viewer";
+const roleNames = {worker:"Brigádník", viewer:"Manažer", manager:"Vedoucí"};
 
 const pad = (value) => String(value).padStart(2, "0");
 const monthLabels = ["Leden", "Únor", "Březen", "Duben", "Květen", "Červen", "Červenec", "Srpen", "Září", "Říjen", "Listopad", "Prosinec"];

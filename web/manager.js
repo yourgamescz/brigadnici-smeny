@@ -1,6 +1,7 @@
 /* People */
 
 const isManager = person => person.role==="manager";
+const isWorker = person => person.role==="worker";
 const memberOf = id => state.members?.find(person=>person.id===id);
 const nameTag = person => `<span class="name ${person?.group||""}">${escapeText(person?.name||"Čeká na jméno")}</span>`;
 // "Jana Nováková" becomes "Jana N.", unless somebody else would look the same.
@@ -8,7 +9,7 @@ function shortName(name="Bez jména") {
   const shorten = full => full.trim().replace(/\s+(?:.*\s)?(\S)\S*$/u," $1.");
   return (state.members||[]).filter(person=>person.active && person.name && shorten(person.name)===shorten(name)).length>1 ? name : shorten(name);
 }
-const archivedWorker = id => state.members?.some(person=>person.id===id && (person.active===false || isManager(person)));
+const archivedWorker = id => state.members?.some(person=>person.id===id && (person.active===false || !isWorker(person)));
 const pendingAvailability = () => state.availability.filter(a=>!locked(a.day) && !archivedWorker(a.worker));
 const inMonth = item => item.day.startsWith(month+"-");
 const plannedShifts = () => state.shifts.filter(s=>s.status==="confirmed" && inMonth(s)).sort(compare);
@@ -262,7 +263,7 @@ const capacityFields = (label,pair) => `<div class="cap-fields"><strong>${label}
   <output>${pair[0]+pair[1]}</output></div>`;
 const capHeader='<div class="cap-fields cap-head"><span></span><span>Holky</span><span>Kluci</span><span>Celkem</span></div>';
 function weekPanel() {
-  if(!state.capacity) return "";
+  if(!state.capacity||onlyLooks()) return "";
   return `<details class="panel" ${keep("week-capacity")}><summary>Kapacita na týden</summary>
     <p class="hint">Změna platí ode dneška. Proběhlé dny, uzavřené měsíce a dny s vlastní kapacitou zůstanou, jak jsou. Každý člověk se počítá jednou za den.</p>
     <form data-action="weekCapacity" class="narrow-form">${capHeader}${state.capacity.week.map((pair,i)=>capacityFields(weekdays[i],pair)).join("")}
@@ -279,7 +280,7 @@ function dayFacts(c) {
     ${c.imbalance?`<p class="warn">${icon("alert")}Obsazeno, ale chybí ${c.imbalance}</p>`:""}`;
 }
 function daySettings(c) {
-  if(locked()) return "";
+  if(locked()||onlyLooks()) return "";
   return `<h3>Nastavení dne</h3>
     ${c.closedDay?"":fold("open-"+selectedDay,"plus","Přidat volnou směnu",timeForm("shift","Přidat volnou směnu"))}
     ${c.closedDay?"":fold("capacity-"+selectedDay,"people",`Kapacita dne${c.custom?" · upravená":""}`,`<form data-action="dayCapacity">${capHeader}${capacityFields("Tento den",c.pair)}
@@ -294,6 +295,7 @@ function dayApplicants() {
 }
 // A shift which is simply confirmed needs no comment.
 function shiftNote(shift) {
+  if(onlyLooks()) return "";
   if(shift.pending) return status("warn","alert","Žádost o zrušení");
   if(shift.status==="open") return interest(shift);
   if(shift.approved) return status("ok","check","Schváleno");
@@ -328,7 +330,7 @@ function shiftEditor(shift) {
 function managerShiftRow(shift) {
   const person=memberOf(shift.worker||shift.absent);
   return `<article id="shift-${shift.id}">${line({id:"shift-"+shift.id,title:shift.worker||person?nameTag(person):"Volná směna",
-    text:(shift.absent?"Nemůže přijít · ":"")+unbroken(stamp(shift.actual||shift)),side:shiftNote(shift),body:locked(shift.day)?"":shiftEditor(shift)})}</article>`;
+    text:(shift.absent?"Nemůže přijít · ":"")+unbroken(stamp(shift.actual||shift)),side:shiftNote(shift),body:onlyLooks()||locked(shift.day)?"":shiftEditor(shift)})}</article>`;
 }
 // The numbers for packing are above, so its heading is needed only when something comes between them.
 function groupedDayShifts(shifts,applicants) {
@@ -408,7 +410,7 @@ function rankedPeople(shifts,people) {
 function monthlyPeople(shifts) {
   const ended=[...(state.requests||[]).filter(row=>row.status==="approved"),...(state.outcomes||[])].filter(inMonth);
   const relevant=new Set([...shifts,...ended].map(row=>row.worker));
-  const rows=rankedPeople(shifts,(state.members||[]).filter(person=>person.active&&!isManager(person)||relevant.has(person.id)));
+  const rows=rankedPeople(shifts,(state.members||[]).filter(person=>person.active&&isWorker(person)||relevant.has(person.id)));
   const cell=(label,value)=>`<td data-label="${label}" ${value?"":'class="none"'}>${value}</td>`;
   return `<section class="panel"><h2>Brigádníci v měsíci</h2>
     ${!rows.length?"<p>Zatím tu nikdo není.</p>":`<div class="table-scroll" tabindex="0" role="region" aria-label="Měsíční přehled brigádníků">
@@ -478,14 +480,14 @@ function requestHistory(worker) {
     body:`<p><small>Důvod</small>${escapeText(r.reason)}</p><p class="hint">Žádost ${requestTime(r.requested)}, ${leadTime(r)}. Rozhodnuto ${requestTime(r.decided)}.</p>`})).join("")):"";
 }
 function roleField(role="worker") {
-  return `<label>Role<select name="role"><option value="worker" ${role==="worker"?"selected":""}>Brigádník</option><option value="manager" ${role==="manager"?"selected":""}>Vedoucí</option></select></label>`;
+  return `<label>Role<select name="role">${Object.entries(roleNames).map(([key,label])=>`<option value="${key}" ${key===role?"selected":""}>${label}</option>`).join("")}</select></label>`;
 }
 function managerForm(person) {
   const self=person.id===state.account;
   return `<form class="fields" data-action="editMember" data-id="${person.id}">
     <label class="whole">E-mail<input type="email" name="email" maxlength="254" autocomplete="off" value="${escapeText(person.email)}" ${self?"readonly":"required"}></label>
     <label class="whole">Jméno<input name="name" maxlength="80" autocomplete="off" value="${escapeText(person.name)}" ${person.name?"required":""}></label>
-    ${self?"":roleField("manager")}<button class="primary">Uložit změny</button></form>
+    ${self?"":roleField(person.role)}<button class="primary">Uložit změny</button></form>
     ${self?'<p class="hint">Svůj e-mail a roli si změnit nemůžeš, musí to udělat jiný vedoucí.</p>':button(person.active?"archive":"restore",person.id,person.active?"Archivovat":"Obnovit z archivu","plain")}`;
 }
 function memberForm(person) {
@@ -522,7 +524,7 @@ function memberLine(person,shifts) {
       <div class="actions">${button(person.active?"archive":"restore",person.id,person.active?"Archivovat":"Obnovit z archivu","plain")}${unused?button("deleteMember",person.id,"Smazat","plain bad"):""}</div>`});
 }
 function peoplePage() {
-  const shifts=plannedShifts(), everyone=state.members||[], people=everyone.filter(person=>!isManager(person)), managers=everyone.filter(isManager);
+  const shifts=plannedShifts(), everyone=state.members||[], people=everyone.filter(isWorker), managers=everyone.filter(person=>!isWorker(person)).sort((a,b)=>isManager(b)-isManager(a));
   const active=rankedPeople(shifts,people.filter(p=>p.active)).map(row=>row.person), archived=people.filter(p=>!p.active);
   return `${pageHead("Lidé",monthSwitch(planMonths(),month,"month"))}
     ${duo([
@@ -531,14 +533,15 @@ function peoplePage() {
         ${archived.length?fold("archive","remove",`Archiv (${archived.length})`,archived.map(p=>memberLine(p,shifts)).join("")):""}</section>`
     ],[
       invitePanel(),
-      `<section class="panel"><h2>Vedoucí${count(managers.filter(p=>p.active).length)}</h2>
-        ${managers.map(p=>line({id:"manager-"+p.id,title:escapeText(p.name||p.email),text:p.name?escapeText(p.email):"",side:p.id===state.account?'<span class="ok">ty</span>':p.active?"":'<span class="quiet">v archivu</span>',body:managerForm(p)})).join("")}
-        <p class="hint">Vedoucí vidí celý rozpis včetně e-mailů a sazeb a chodí mu upozornění. Dalšího přidáš ručně s rolí Vedoucí.</p></section>`,
+      `<section class="panel"><h2>Vedoucí a manažeři${count(managers.filter(p=>p.active).length)}</h2>
+        ${managers.map(p=>line({id:"manager-"+p.id,title:escapeText(p.name||p.email),text:p.name?escapeText(p.email):"",side:p.id===state.account?'<span class="ok">ty</span>':`<span class="quiet">${p.active?roleNames[p.role]:"v archivu"}</span>`,body:managerForm(p)})).join("")}
+        <p class="hint">Vedoucí mění rozpis, vidí e-maily a sazby a chodí mu upozornění. Manažer vidí jen kalendář a nic v něm nezmění. Oba přidáš ručně s jejich rolí.</p></section>`,
       (state.requests||[]).some(r=>r.status!=="pending")?`<section class="panel">${requestHistory()}</section>`:""
     ],"wide-left")}`;
 }
 
 function managerPage() {
+  if(onlyLooks()) return `<div class="view-kalendar">${calendarPage()}</div>`;
   const page={prehled:overviewPage,kalendar:calendarPage,hodiny:hoursPage,lide:peoplePage}[tab]();
   return `${tabBar(tab,queueSize(queues()),"Čeká na vyřízení")}<div class="view-${tab}">${page}</div>`;
 }

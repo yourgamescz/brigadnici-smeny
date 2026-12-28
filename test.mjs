@@ -261,7 +261,7 @@ console.log("29 days across two months, one digest, invalid batches fully reject
   run('reviewRows()[0].e.selected=false;reviewRows()[2].e.start="09:30";reviewRows()[2].e.end="12:45";draw()');
   assert.match(view.innerHTML,/Potvrdit vybrané směny \(29\) · 195,75 h/);
   assert.equal(run('reviewRows()[2].e.end="17:00";approvalSummary(reviewRows()).invalid'),true);
-  run('const original=state; state={...state,members:[{id:"fixture-a",name:"Test A"},{id:"fixture-b",name:"Test B"}],availability:state.availability.slice(0,2).map((a,i)=>({...a,id:"group-"+i,worker:i?"fixture-b":"fixture-a"}))};draw()');
+  run('const original=state; state={...state,members:[{id:"fixture-a",name:"Test A",role:"worker"},{id:"fixture-b",name:"Test B",role:"worker"}],availability:state.availability.slice(0,2).map((a,i)=>({...a,id:"group-"+i,worker:i?"fixture-b":"fixture-a"}))};draw()');
   assert.match(view.innerHTML,/data-worker="fixture-a"/);
   assert.match(view.innerHTML,/data-worker="fixture-b"/);
   assert.equal((view.innerHTML.match(/Potvrdit všechny směny \(1\)/g)||[]).length,2);
@@ -1373,4 +1373,59 @@ env.STAFF_LOGIN_ENABLED="yes";
   state=await change({action:"resetCapacity",day:"2027-01-05"});
   assert.deepEqual(await goals(state,"2027-01-05"),[3]);
   console.log("New weekly capacity leaves the past days alone OK");
+}
+
+{
+  // A viewer sees who comes when and nothing else. The roster still has all the people and records of the tests above.
+  fixtureNow=Date.parse("2027-01-15T12:00:00Z");
+  const sent=[];
+  globalThis.fetch=async(_,options)=>{const mail=JSON.parse(options.body);sent.push(mail.to[0]);code=mail.text.match(/[0-9]{6}/)?.[0];return {ok:true}};
+  const manager=await login(), email="prehled@example.invalid", plan=await read(manager);
+  const {members}=await write(manager,"addMember",{email,name:"Karel Manažer",role:"viewer"});
+  const {id}=members.at(-1);
+  assert.equal(members.at(-1).role,"viewer");
+  const viewer=await login(email), seen=await read(viewer);
+  assert.equal(seen.role,"viewer");
+  assert.deepEqual(Object.keys(seen).sort(),["availability","capacity","closed","firstDay","lastDay","members","revision","role","shifts"]);
+  assert.deepEqual(seen.availability,[]);
+  assert.ok(seen.shifts.length&&seen.members.length);
+  assert.equal(seen.shifts.length,plan.shifts.length);
+  const only=(items,allowed)=>{for(const item of items) for(const key of Object.keys(item)) assert.ok(allowed.includes(key),key)};
+  only(seen.shifts,["id","day","start","end","status","worker","duty"]);
+  only(seen.members,["id","name","group","active","role"]);
+  only(Object.values(seen.closed),["week"]);
+  for(const person of members) assert.ok(!JSON.stringify(seen).includes(person.email));
+
+  // The other address sends the browser back, the rehearsal is only for managers.
+  const refused=await call(undefined,viewer,"/api/mine");
+  assert.deepEqual([refused.status,(await refused.json()).role],[403,"viewer"]);
+  assert.equal((await call(undefined,viewer,"/api/schedule?test=1")).status,403);
+  assert.equal((await call({email},"","/api/trial/code?test=1")).status,403);
+  const actions=[...new Set([...assets["app.js"].matchAll(/action(?:==="|:")(\w+)"/g)].map(([,action])=>action)),"weekCapacity","dayCapacity","exportHours","addMember","approveHours","shift","availability"];
+  assert.ok(actions.length>25);
+  for(const action of actions) for(const path of ["/api/schedule","/api/mine"])
+    assert.equal((await call({revision:seen.revision,action,id:seen.shifts[0].id,day:"2027-03-01",month:"2027-01",week:plan.capacity.week,start:"08:00",end:"12:00"},viewer,path)).status,403,action);
+  assert.equal((await read(viewer)).revision,seen.revision);
+
+  // Notices go only to managers.
+  const added=await (async()=>{helper=await login(helperEmail);sent.length=0;return write(helper,"availability",{day:"2027-02-23",start:"20:00",end:"21:00"})})();
+  assert.deepEqual(sent,[boss]);
+  await write(helper,"withdraw",{id:added.availability.at(-1).id});
+
+  // Whatever the address says, the page is the calendar without anything to change.
+  const shift=seen.shifts.find(item=>item.status==="confirmed");
+  for(const part of ["prehled","kalendar","hodiny","lide"]) {
+    const {view}=await openPage(`?pohled=vedouci&cast=${part}&den=${shift.day}`,seen);
+    assert.match(view.innerHTML,/<h1>Kalendář<\/h1>/,part);
+    assert.doesNotMatch(view.innerHTML,/data-action|data-tab|<form|<details|Kapacita na týden|Nastavení dne/,part);
+    assert.ok(view.innerHTML.split("manager-detail")[1].includes(seen.members.find(person=>person.id===shift.worker).name));
+  }
+  const {view}=await openPage("?pohled=vedouci&cast=lide",await read(manager));
+  assert.match(view.innerHTML,/Vedoucí a manažeři<span class="count">2<.*Karel Manažer.*<span class="quiet">Manažer</s);
+
+  // Another role ends the session, just like for everybody else.
+  await write(manager,"editMember",{id,email,name:"Karel Manažer",role:"worker"});
+  assert.equal((await call(undefined,viewer,"/api/mine")).status,401);
+  await write(manager,"deleteMember",{id});
+  console.log("View-only role sees the calendar and cannot change anything OK");
 }
