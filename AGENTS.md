@@ -21,6 +21,7 @@ Zadání často píše někdo, kdo není programátor. Mluv česky a jednoduše,
    - Vždycky začni `git status` a `git fetch origin`. Když ve složce najdeš neuložené změny, které nejsou tvoje, zeptej se, co s nimi.
    - Nový úkol: `git switch -c kratky-nazev origin/main`.
    - Pokračuješ v rozdělané větvi: commitni, co máš, a dej `git merge origin/main`. Pak restartuj `npm run dev` a spusť `npm test`.
+   - **Než začneš cokoli měnit, napiš do chatu, co jsi stáhl.** Novinky vypíše hned po `git fetch`, ještě před přepnutím větve: `git log --date=format:'%d. %m. %H:%M' --format='- %s (%an, %ad)' HEAD..origin/main`. Napiš to takhle: „Stáhl jsem nejnovější verzi. Od minula přibylo:“, pak seznam a jednu větu, jestli se to týká zadaného úkolu. Když nic nepřibylo, stačí „Mám nejnovější verzi, nic nového nepřibylo.“
    - Při konfliktu nezahazuj cizí změny. Zachovej záměr obou stran, a když si odporují, zeptej se člověka, co má platit.
 2. **Když zadání není jasné** nebo mění pravidla, napiš krátký návrh a počkej na odpověď.
 3. **Uprav kód a k němu testy.** Ke každé změně pravidla nebo oprávnění patří test. Test, který neprochází, nemaž ani neobcházej. Buď je chyba v kódu, nebo se změnilo zadání, a to řekni.

@@ -58,6 +58,7 @@ small{font-size:.875rem}
 a{color:var(--accent);font-weight:600;text-underline-offset:4px}
 a.quiet{font-weight:400}
 .hint{font-size:.9rem;color:var(--muted)}
+.hint strong{color:var(--text)}
 /* A number next to a heading. What has to be done is counted in a slanted label. */
 .count{margin-left:8px;color:var(--muted);font-weight:400;white-space:nowrap}
 .todo{display:inline-block;margin-left:10px;padding:0 10px;background:rgb(255 255 255/.12);clip-path:var(--slant);font-size:.82rem;font-weight:600;line-height:22px;vertical-align:.08em}
@@ -373,7 +374,8 @@ dd{margin:0;font-weight:600}
 .frame{display:inline-block;width:16px;height:16px;margin-right:7px;border-width:2px;border-style:solid;border-radius:3px;vertical-align:-3px}
 .day-detail>button{width:100%}
 .selection{position:sticky;z-index:2;bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:640px;margin:var(--gap) auto 0;padding:12px 14px;border:2px solid var(--accent);border-radius:var(--radius-big);background:var(--raised);box-shadow:0 8px 24px #0008}
-.selection small{display:block;color:var(--muted)}
+.selection small{display:block}
+.selection small:not(.ok){color:var(--muted)}
 .selection button{flex:none}
 .back{margin-bottom:4px}
 .times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -383,6 +385,7 @@ dd{margin:0;font-weight:600}
 .usual [aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 .send{width:100%}
 .view-cas form>.hint{margin:14px 0}
+.more-days{width:100%;margin-top:var(--gap)}
 
 /* Manager */
 .manager-layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:var(--gap)}

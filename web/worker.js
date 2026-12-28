@@ -119,7 +119,14 @@ let pickedDay = "";
 function toggleDraft(day) {
   if(draft.delete(day)) {
     if(!draft.size) sharedTime={start:"",end:""};
-  } else if(state.crew?.[day] && !state.crew[day].closed && !locked(day)) draft.set(day,{day,...sharedTime});
+  } else if(state.crew?.[day] && !state.crew[day].closed && !locked(day)) {
+    // The time written for the only day becomes the shared one, so whoever comes back for more days does not write it again.
+    if(draft.size===1) for(const only of draft.values()) {
+      sharedTime={start:only.start,end:only.end};
+      only.own=false;
+    }
+    draft.set(day,{day,...sharedTime});
+  }
 }
 // A shared time fills in every day which does not have its own.
 function applySharedTime() {
@@ -200,10 +207,10 @@ function addShifts() {
   const days = ordered().map(entry=>shortDate(entry.day));
   return `<h1>Přidat směny</h1>
     ${duo([`<section class="panel">${monthSwitch(months,month,"month")}
-      <p class="hint">${locked()?"Měsíc je uzavřený.":months.includes(month)?`Klepni na dny, kdy můžeš přijít. Zadávat jde do ${shortDate(state.openUntil)}`:"Na tenhle měsíc se teď přihlásit nejde."}</p>
+      <p class="hint">${locked()?"Měsíc je uzavřený.":months.includes(month)?`<strong>Vyber všechny dny, kdy můžeš přijít.</strong> Čas pak zadáš pro všechny najednou. Zadávat jde do ${shortDate(state.openUntil)}`:"Na tenhle měsíc se teď přihlásit nejde."}</p>
       ${workerCalendar()}</section>`],[dayDetail(),freeShifts()],"wide-left")}
-    ${days.length?`<section class="selection"><div><strong role="status">Vybráno: ${plural(days.length,"den","dny","dnů")}</strong>
-      <small>${days.slice(0,5).join(", ")}${days.length>5?" a další":""}</small></div>
+    ${days.length?`<section class="selection"><div><strong role="status">Vybráno: ${days.length>1?plural(days.length,"den","dny","dnů"):days[0]}</strong>
+      ${days.length>1?`<small>${days.slice(0,5).join(", ")}${days.length>5?" a další":""}</small>`:'<small class="ok">Klepni i na další dny</small>'}</div>
       <button type="button" class="primary" data-tab="cas">${icon("clock")}Vybrat čas</button></section>`:""}`;
 }
 
@@ -242,6 +249,7 @@ function chooseTimes() {
           ? `<details class="line period" data-date="${entry.day}" ${keep("time-"+entry.day)}><summary>${main}<span class="ok">Jiný čas</span></summary><div class="line-body">${fields}</div></details>`
           : `<div class="line period" data-date="${entry.day}"><div class="line-main">${main}</div><div class="line-body">${fields}</div></div>`;
       }).join("")}</section>
+    ${several?"":`<button type="button" class="more-days" data-tab="pridat">${icon("add")}Přidat další dny se stejným časem</button>`}
     <p class="hint">Odesláním říkáš, že v tyhle časy opravdu přijdeš. Směny pak potvrdí vedoucí.</p>
     <button class="primary send" ${entries.some(problem)?"disabled":""}>${sendLabel(entries)}</button></form>`;
 }

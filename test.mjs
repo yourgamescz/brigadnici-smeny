@@ -215,7 +215,8 @@ for (const mode of ["vedouci","brigadnik"]) {
     tap({pick:"2027-01-18"});
     assert.match(view.innerHTML,/Obsazeno <strong>1\/4<\/strong>.*3 volná místa.*Vratky<\/span> 1<.*<li ><span class="duty" role="img" aria-label="Vratky".*?<\/span>Test B</s);
     assert.doesNotMatch(view.innerHTML,/Test A/);
-    assert.match(view.innerHTML,/Vybráno: 1 den.*Vybrat čas/s);
+    assert.match(view.innerHTML,/<strong>Vyber všechny dny, kdy můžeš přijít/);
+    assert.match(view.innerHTML,/Vybráno: 18\. 1\.<.*Klepni i na další dny.*Vybrat čas/s);
     tap({pick:"2027-01-18"});
     assert.equal(run("draft.size"),0);
     for(const day of ["2027-01-19","2027-01-20"]) tap({pick:day});
@@ -261,11 +262,21 @@ console.log("29 days across two months, one digest, invalid batches fully reject
   assert.equal(run('ordered().every(e=>problem(e))'),true);
   run('sharedTime.end="14:00"; applySharedTime()');
   assert.equal(run('ordered().every(e=>e.start==="08:00" && e.end==="14:00" && !problem(e))'),true);
+  assert.doesNotMatch(view.innerHTML,/Přidat další dny/);
   // A day with its own time keeps it.
   run('Object.assign(draft.get("2027-02-02"),{end:"12:30",own:true}); sharedTime.start="09:00"; applySharedTime(); draw()');
   assert.equal(run('ordered().map(e=>e.start+e.end).join()'),"09:0014:00,08:0012:30");
   assert.match(view.innerHTML,/class="primary send" >.*Odeslat 2 žádosti/);
   assert.equal(run('state.availability.length'),0);
+  // Whoever chose only one day can come back for more and all of them get the time which is already written.
+  run('draft.clear(); sharedTime={start:"",end:""}; state.crew=Object.fromEntries(["2027-01-28","2027-01-29","2027-02-01"].map(day=>[day,{people:[],limit:4}]))');
+  run('toggleDraft("2027-01-28"); Object.assign(draft.get("2027-01-28"),{start:"10:00",end:"15:00",own:true}); tab="cas"; draw()');
+  assert.match(view.innerHTML,/data-tab="pridat"><svg.*?<\/svg>Přidat další dny se stejným časem.*Odeslat 1 žádost/s);
+  run('toggleDraft("2027-01-29"); toggleDraft("2027-02-01"); draw()');
+  assert.equal(run('ordered().map(e=>e.start+e.end).join()'),"10:0015:00,10:0015:00,10:0015:00");
+  assert.match(view.innerHTML,/Pro všechny dny.*value="10:00".*value="15:00"/s);
+  run('sharedTime.end="14:00"; applySharedTime()');
+  assert.equal(run('ordered().every(e=>e.end==="14:00")'),true);
   console.log("Shared times, separate overrides, validation and unsent draft OK");
 }
 {
