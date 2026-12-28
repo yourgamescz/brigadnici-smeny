@@ -102,7 +102,11 @@ Spojení z dropletu ověříš takhle:
 timeout 5 bash -c '</dev/tcp/email-smtp.eu-west-1.amazonaws.com/2587' && echo jde || echo blokované
 ```
 
-Když e-mail neodejde, důvod je v logu na řádku „přihlašovací kód se neodeslal“ nebo „e-mail se neodeslal“.
+Když e-mail neodejde, důvod je v logu na řádku „přihlašovací kód se neodeslal“ nebo „e-mail se neodeslal“. Upozornění aplikace zkouší dva dny znovu a přežijí i restart, pak to vzdá a zapíše to do logu. Přihlašovací kód se znovu neposílá, člověk si řekne o nový. Kolik e-mailů zrovna čeká:
+
+```sh
+cd /srv/brigadnici-smeny && sudo -u brigadnici node --disable-warning=ExperimentalWarning -e 'const { DatabaseSync } = require("node:sqlite"); console.log(new DatabaseSync("/var/lib/brigadnici-smeny/rozpis.sqlite", { readOnly: true }).prepare("SELECT COUNT(*) AS ceka, MAX(attempts) AS pokusu FROM outbox").get())'
+```
 
 ## Nová verze
 

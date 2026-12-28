@@ -35,7 +35,8 @@ function drawTrial(result) {
     ${manager && (approved||pending)?`<p>${button("resetTrial","","Vynulovat zkoušku")}</p>`:""}
     ${approved&&!manager?'<p><a href="?test=1&pohled=vedouci">Přejít k vynulování zkoušky</a></p>':""}
     <p><a href="/?pohled=vedouci">Zpět do rozpisu</a></p>`);
-  if(result.notification==="failed") message("Změna se uložila, ale odeslání e-mailu se nepodařilo ověřit.",true);
+  if(result.notification==="failed") message("Změna se uložila, ale e-mail se nepodařilo odeslat.",true);
+  else if(result.notification==="later") message("Změna se uložila. "+mailWaits,true);
   else if(result.notification==="sent") message("Zkušební e-mail byl odeslán.");
 }
 
@@ -59,12 +60,15 @@ refreshButton?.addEventListener?.("click",async () => {
 });
 feedback?.addEventListener?.("click",() => message(""));
 
+const mailWaits = "E-mail teď neodešel, aplikace to bude zkoušet znovu. Když to spěchá, dej vědět i jinak.";
+
 // What to say after a change is saved.
 function announce(data,result) {
   const {action} = data, sent = result.notification==="sent";
   const mail = sent?" E-mail byl předán k odeslání.":result.notification==="off"?" Brigádník má tenhle e-mail vypnutý.":"";
-  if(action==="approveRegistration") return message("Registrace schválena. "+(sent?"Potvrzení bylo předáno k odeslání.":"Odeslání e-mailu brigádníkovi se nepodařilo ověřit."),!sent);
-  if(result.notification==="failed") return message("Uloženo. Odeslání upozornění se nepodařilo ověřit.",true);
+  if(action==="approveRegistration") return message("Registrace schválena. "+(sent?"Potvrzení bylo předáno k odeslání.":result.notification==="later"?mailWaits:"E-mail brigádníkovi se nepodařilo odeslat."),!sent);
+  if(result.notification==="failed") return message("Uloženo. Upozornění se nepodařilo odeslat.",true);
+  if(result.notification==="later") return message("Uloženo. "+mailWaits,true);
   const texts = {
     absence:"Žádost odeslána vedoucímu. Směna zatím platí.",
     grantCancellation:(data.offer===false?"Směna zrušena bez náhrady.":"Zrušení schváleno. Směna je volná.")+mail,
@@ -169,7 +173,7 @@ async function sync(data,{applyRemote=false}={}) {
              <form data-action="register"><label>Jméno a příjmení<input name="name" autocomplete="name" maxlength="80" required></label>${groupChoice()}
              <button class="primary">Odeslat žádost</button></form>`);
       }
-      if(result.notification==="failed") message("Žádost je uložená. Odeslání e-mailu vedoucímu se nepodařilo ověřit.",true);
+      if(["failed","later"].includes(result.notification)) message("Žádost je uložená. E-mail vedoucímu teď neodešel, dej mu vědět i jinak.",true);
       state=result;
       return;
     }
@@ -190,7 +194,7 @@ async function sync(data,{applyRemote=false}={}) {
     if(state?.needsName) dirty=false;
     if(state?.needsName || state?.registration) window.refreshAccount?.();
     if(data?.action==="resendCancellation") {
-      message(result.notification==="sent"?"E-mail byl předán k odeslání.":"E-mail se nepodařilo odeslat.",result.notification!=="sent");
+      message(result.notification==="sent"?"E-mail byl předán k odeslání.":result.notification==="later"?mailWaits:"E-mail se nepodařilo odeslat.",result.notification!=="sent");
       return;
     }
     if (!data && !applyRemote && (dirty || asking || reviewing() || typing()) && state?.revision!==result.revision) {

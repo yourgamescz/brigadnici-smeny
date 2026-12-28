@@ -81,6 +81,7 @@ npm run nasadit  # nasadí main na ostrý provoz, jen na výslovný pokyn
 | `worker/planning.js` | pravidla směn, kapacita, brigádníci, co která role vidí |
 | `worker/months.js` | měsíční výkaz a uzávěrka |
 | `worker/notifications.js`, `worker/message.js`, `worker/excel.js` | komu a kdy přijde e-mail, vzhled e-mailů, export |
+| `worker/outbox.js` | fronta e-mailů: co neodešlo, zkouší se znovu |
 | `web/shared.js`, `web/manager.js`, `web/worker.js`, `web/app.js` | společné funkce, pohled vedoucího, pohled brigádníka, ovládání a ukládání |
 | `web/login.js` | přihlášení i registrace |
 | `web/header.html`, `web/account.js` | horní lišta na všech stránkách: kdo je přihlášený, jeho nabídka a odhlášení |
@@ -109,7 +110,8 @@ npm run nasadit  # nasadí main na ostrý provoz, jen na výslovný pokyn
 - **Časy** jsou minuty od půlnoci, dny text `RRRR-MM-DD`, čas se počítá v pásmu Europe/Prague.
 - **Rok nepatří do kódu.** Plánovat jde od `first_day` v tabulce `settings` do konce roku, od listopadu do konce příštího. Na serveru to hlídá `plannable()`, prohlížeč dostává `firstDay` a `lastDay`.
 - **Vzhled e-mailů** skládá `messageHtml()` z popisu zprávy (nadpis, směny, podrobnosti, tlačítko), ze stejného popisu vzniká i textová verze. Nový e-mail proto jen popiš, HTML do něj nepiš. Barvy jsou v souboru přímo, pošta proměnné neumí. Když změníš barvu v rozpisu, změň ji i tam.
-- **E-maily** posílej přes `env.sendMail()`. Při neúspěchu vyhodí chybu, uloženou změnu to nesmí zrušit.
+- **E-maily** posílej přes `sendNotice()`, přímo přes `env.sendMail()` jde jen přihlašovací kód. Každý se nejdřív uloží do tabulky `outbox` a smaže se z ní, až ho pošta převezme. Když neodejde, zkouší se dva dny znovu, nejdýl po čtvrt hodině. Jednomu člověku odcházejí v pořadí, v jakém vznikly. Výsledek `later` znamená, že e-mail čeká, uloženou změnu to nesmí zrušit.
+- **E-maily, které posílá server sám** (volné směny, nový měsíc), čekají ve frontě jen jako `{announce}` a text jim složí až `announcedMail()` při odeslání, aby nenabízely obsazenou směnu.
 - **Vypnuté e-maily** má každý u sebe v `muted`. Příjemce vybírej jen přes `toManagers()` a `toWorker()`. Co jde vypnout, říká `optionalNotices` ve `worker/notifications.js` a texty k tomu jsou v `noticeTexts` ve `web/shared.js`, měň je společně. Vypnout nejde přihlašovací kód, schválení registrace ani směna, kterou vedoucí zapsal, změnil nebo zrušil. Výsledek `off` znamená, že e-mail nikdo nechce, chyba to není.
 - **Nové nastavení** přidej do `config.mjs`, `deploy/brigadnici-smeny.env.example` a `dev.mjs`.
 - **Chyby na serveru** zapisuj přes `logError()`. Do logu nepatří e-maily, jména, kódy ani registrační odkaz.

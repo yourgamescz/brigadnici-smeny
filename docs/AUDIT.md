@@ -57,7 +57,7 @@ Změřeno na simulovaném roce podle výchozí kapacity aplikace:
 | Střední | Některá pravidla jsou dvakrát, na serveru i v prohlížeči (kapacita, překryvy, konec směny) | Časem se rozejdou |
 | Střední | Tři funkce mají kolem 150 řádků: `schedule`, `change`, `sync` | Hůř se čtou i mění |
 | Střední | Styly jsou ve vrstvách: světlý vzhled, přes něj tmavý a přes něj efekty | Před UX úpravami vyčistit |
-| Střední | E-mail se posílá jednou a neúspěch se neopakuje | Brigádník se o potvrzení směny nemusí dozvědět |
+| Střední | E-mail se posílá jednou a neúspěch se neopakuje (vyřešeno 28. 12. 2026, `worker/outbox.js`) | Brigádník se o potvrzení směny nemusí dozvědět |
 | Nízká | Testy jsou jeden soubor o 930 řádcích, bloky na sebe navazují | Nejde spustit jen část |
 | Nízká | Není `package.json` ani automatické testy na GitHubu | Nic nehlídá, co se do repa pošle |
 | Nízká | Brigádníkovi se rozpis při každém požadavku načítá z databáze dvakrát | Zbytečná práce, zmizí s novým úložištěm |

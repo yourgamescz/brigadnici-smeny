@@ -230,7 +230,7 @@ for (const mode of ["vedouci","brigadnik"]) {
 await write(desktop,"shift",times);
 assert.equal(mails.length,4);
 globalThis.fetch=async()=>{throw new Error("offline")};
-assert.equal((await write(helper,"availability",{...times,day:"2027-01-16"})).notification,"failed");
+assert.equal((await write(helper,"availability",{...times,day:"2027-01-16"})).notification,"later");
 assert.equal((await read(desktop)).availability[0].day,"2027-01-16");
 console.log("Both notifications, recipient, time, links, duplicate prevention and offline save OK");
 const batch=[];
@@ -244,6 +244,8 @@ for (const invalid of [[],[entries[0],{...entries[1],start:""}],[entries[0],{...
 assert.equal(batch.length,0);
 entries.push({day:"2027-03-01",start:"13:30",end:"17:00"});
 await write(helper,"availability",{entries});
+// The message from the outage goes first.
+assert.match(batch.shift().subject,/16. ledna 2027/);
 assert.equal(batch.length,1);
 assert.equal((await read(desktop)).availability.length,baseline.availability.length+29);
 assert.equal(batch[0].text.match(/08:00–15:00/g).length,28);
@@ -558,7 +560,7 @@ assert.match(staffMail.at(-1).text,/Vedoucí ti potvrdil směnu/);
 await write(desktop,"replace",{id:target.id,slot:full.id},400);
 globalThis.fetch=async()=>{throw Error("offline")};
 const offline=await act(4,four,{action:"absence",id:target.id,note:"offline"});
-assert.equal(offline.notification,"failed");
+assert.equal(offline.notification,"later");
 const waiting=(await read(desktop)).shifts.find(s=>s.id===target.id);
 assert.equal(waiting.status,"confirmed");
 assert.ok(waiting.pending);
@@ -715,6 +717,8 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  db.exec("DELETE FROM login_codes");
  const applicant=await staffLogin(8,{invite,name:profile(8).name});
  const notices=[];
+ // What did not leave in the tests above would come along.
+ db.exec("DELETE FROM outbox");
  const otpFetch=globalThis.fetch;
  globalThis.fetch=async(url,options)=>{
    const key=options.headers["Idempotency-Key"];
@@ -799,12 +803,13 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  const another=await staffLogin(9,{invite,name:profile(9).name});
  globalThis.fetch=async()=>{throw Error("offline")};
  const stored=await act(9,another,{action:"register",name:profile(9).name,group:"boys"});
- assert.equal(stored.notification,"failed");
+ assert.equal(stored.notification,"later");
  const saved=(await read(desktop)).registrations[0];
  globalThis.fetch=async()=>({ok:false});
  const approvedOffline=await write(desktop,"approveRegistration",{id:saved.id});
- assert.equal(approvedOffline.notification,"failed");
+ assert.equal(approvedOffline.notification,"later");
  assert.ok(approvedOffline.members.some(m=>m.email===profile(9).email));
+ db.exec("DELETE FROM outbox");
  console.log("Invite creation, rotation, gate and secrecy OK");
  console.log("Registration mail recipients, links, deduplication and offline state OK");
  console.log("Registration gate, isolated waiting room, manager approval/rejection, session continuity and archive OK");
@@ -1224,6 +1229,102 @@ env.STAFF_LOGIN_ENABLED="yes";
   assert.doesNotMatch((await openPage("?pohled=brigadnik",{...own,shifts:[]})).view.innerHTML,/Volné směny/);
   fixtureNow=real;
   console.log("One message about free shifts for those who can take them OK");
+}
+
+{
+  // Messages which could not be sent wait and go out later, in the same order and each of them once.
+  const real=fixtureNow, realError=console.error, sent=[], log=[], short=mail=>[mail.to,mail.subject.split(" · ").find(part=>/směn/i.test(part))];
+  let down=false, tries=0;
+  const post={...env,sendMail:async mail=>{tries++;if(down) throw new Error("offline");sent.push(mail);}};
+  const waiting=()=>db.prepare("SELECT COUNT(*) AS n FROM outbox").get().n, later=seconds=>{fixtureNow+=seconds*1000};
+  const tick=async()=>{sent.length=tries=0;await worker.tick(post);return sent.map(short)};
+  globalThis.fetch=async()=>{if(down) throw new Error("offline");return {ok:true}};
+  fixtureNow=Date.parse("2027-01-18T10:00:00Z");
+  for(let i=0;i<20&&waiting();i++){later(1000);await tick();}
+  assert.equal(waiting(),0);
+  console.error=text=>log.push(text);
+
+  // The shift is assigned and cancelled during an outage. The person is told in this order, even though it was off for an hour.
+  down=true;
+  const assign=(day,worker)=>write(desktop,"assign",{day,start:"08:00",end:"12:00",worker});
+  const first=await assign("2027-01-26",a.id);
+  assert.equal(first.notification,"later");
+  const {id}=first.shifts.at(-1), canceled=await write(desktop,"cancelShift",{id,reason:"Zavřeno"});
+  assert.equal(canceled.notification,"later");
+  assert.equal(waiting(),2);
+  // Asking for the same message again does not add another one.
+  await write(desktop,"resendCancellation",{id:canceled.outcomes.at(-1).id});
+  assert.equal(waiting(),2);
+  let attempts=0;
+  for(let minute=0;minute<60;minute++){later(60);await tick();attempts+=tries;}
+  assert.ok(attempts>=4&&attempts<=8,String(attempts));
+  assert.equal(log.filter(line=>/zkusí se znovu/.test(line)).length,1);
+  assert.doesNotMatch(log.join(),/@/);
+  down=false;
+  later(900);
+  assert.deepEqual(await tick(),[[a.email,"Nová směna"],[a.email,"Směna zrušena"]]);
+  assert.deepEqual([await tick(),waiting()],[[],0]);
+
+  // A new message takes the older one with it and does not wait for the next attempt.
+  down=true;
+  await assign("2027-01-26",a.id);
+  down=false;
+  const passed=[];
+  globalThis.fetch=async(_,options)=>{passed.push(JSON.parse(options.body).subject);return {ok:true}};
+  assert.equal((await assign("2027-01-27",a.id)).notification,"sent");
+  assert.deepEqual(passed.map(subject=>subject.match(/\d+\. ledna/)[0]),["26. ledna","27. ledna"]);
+  assert.equal(waiting(),0);
+
+  // One wrong address does not hold up the others and is given up after two days.
+  const people=(await read(desktop)).members.filter(p=>p.role==="worker"&&p.active&&p.name).map(p=>p.email).sort();
+  const broken={...post,sendMail:async mail=>{if(mail.to===a.email) throw new Error("550");sent.push(mail);}};
+  const free=async(day,start,end)=>(await write(desktop,"shift",{day,start,end,duty:"labels"})).shifts.at(-1);
+  const one=await free("2027-01-28","08:00","12:00"), two=await free("2027-01-29","08:00","12:00");
+  later(601);
+  sent.length=0;
+  await worker.tick(broken);
+  assert.deepEqual(sent.map(mail=>mail.to).sort(),people.filter(email=>email!==a.email));
+  assert.equal(waiting(),1);
+  log.length=0;
+  for(let hour=0;hour<48;hour++){later(3600);await worker.tick(broken);}
+  assert.deepEqual([waiting(),log.length],[0,1]);
+  assert.match(log[0],/ani za dva dny · offers/);
+
+  // An announcement is composed when it leaves: what is taken by then is not offered and nothing goes out when nothing is left.
+  // The server is stopped in the middle and the rest still arrives, everybody hears about it once.
+  fixtureNow=Date.parse("2027-01-19T10:00:00Z");
+  db.exec("UPDATE settings SET value='0' WHERE key='offers_announced'");
+  const other=await free("2027-01-29","13:00","15:00");
+  later(601);
+  sent.length=0;
+  let stuck;
+  worker.tick({...post,sendMail:mail=>sent.length===2?(stuck=mail.to,new Promise(()=>{})):(sent.push(mail),Promise.resolve())});
+  await new Promise(resolve=>setTimeout(resolve,20));
+  assert.ok(stuck);
+  const before=sent.map(mail=>mail.to);
+  await write(desktop,"remove",{id:one.id});
+  later(61);
+  await tick();
+  assert.deepEqual([...before,...sent.map(mail=>mail.to)].sort(),people);
+  for(const mail of sent) assert.ok(/29\. ledna/.test(mail.text)&&!/28\. ledna/.test(mail.text));
+  const last=await free("2027-01-29","16:00","17:00");
+  later(601);
+  down=true;
+  await tick();
+  assert.equal(tries,3);
+  for(const {id} of [two,other,last]) await write(desktop,"remove",{id});
+  down=false;
+  later(900);
+  assert.deepEqual([await tick(),waiting()],[[],0]);
+  console.error=realError;
+
+  // The person who made the change is told about it.
+  const {run,element}=await openPage("?pohled=vedouci",await read(desktop));
+  run('announce({action:"cancelShift"},{notification:"later"})');
+  assert.match(element("#feedback").textContent+element("#feedback").innerHTML,/Uloženo\. E-mail teď neodešel, aplikace to bude zkoušet znovu/);
+  for(const {id} of (await read(desktop)).shifts.filter(s=>s.worker===a.id&&["2027-01-26","2027-01-27"].includes(s.day))) await write(desktop,"cancelShift",{id,reason:"Úklid"});
+  fixtureNow=real;
+  console.log("Messages from an outage or a restart arrive later, in order and once OK");
 }
 
 {

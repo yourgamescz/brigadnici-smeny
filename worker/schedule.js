@@ -93,37 +93,31 @@ function handle(env, plan, actor, data, revision, changedAt) {
   return result;
 }
 
+const workersToTell = plan => plan.members.filter(person => person.name && activeWorker(plan,person.id));
+
 // Tells workers about free shifts. One message covers everything offered since the last one and waits until the manager
-// adds nothing for a while. The server calls it every minute.
-async function announceOffers(env, quiet=600) {
-  const found = transaction(env.DB,"IMMEDIATE",() => {
+// adds nothing for a while. The server calls it every minute. The messages are stored together with the mark, so nobody is left out.
+function announceOffers(env, quiet=600) {
+  transaction(env.DB,"IMMEDIATE",() => {
     const news = newOffers(env.DB);
     if (!news || news.latest > nowSeconds()-quiet) return;
     markOffersAnnounced(env.DB,news.latest);
     const {plan} = loadPlan(env.DB);
-    return {plan,shifts:plan.shifts.filter(shift => shift.status === "open" && shift.offeredAt > news.previous)};
+    const shifts = plan.shifts.filter(shift => shift.status === "open" && shift.offeredAt > news.previous).map(shift => shift.id);
+    for (const {id,email} of workersToTell(plan)) queueMail(env.DB,`offers/${news.latest}/${id}`,email,{announce:"offers",worker:id,shifts});
   });
-  if (!found) return;
-  const {plan,shifts} = found;
-  for (const person of plan.members) {
-    if (!person.name || !activeWorker(plan,person.id)) continue;
-    const suitable = shifts.filter(shift => !offerRequestProblem(plan,shift,{id:person.id}));
-    if (suitable.length) await freeShiftsMail(env,plan,person,suitable);
-  }
 }
 
 // Another month opens on the first day of each month and workers hear about it in the morning.
 // The very first run only remembers where it starts.
-async function announceMonth(env) {
-  const found = transaction(env.DB,"IMMEDIATE",() => {
+function announceMonth(env) {
+  transaction(env.DB,"IMMEDIATE",() => {
     const now = pragueNow(), month = lastOpenMonth(now), known = announcedMonth(env.DB);
     if (known >= month || known && now.minutes < 9*60) return;
     markMonthAnnounced(env.DB,month);
-    return known && {month,plan:loadPlan(env.DB).plan};
+    if (!known) return;
+    for (const {id,email} of workersToTell(loadPlan(env.DB).plan)) queueMail(env.DB,`month/${month}/${id}`,email,{announce:"month",worker:id,month});
   });
-  if (!found) return;
-  const {month,plan} = found;
-  for (const person of plan.members) if (person.name && activeWorker(plan,person.id)) await openMonthMail(env,plan,person,month);
 }
 
 // Everybody decides only about their own e-mails.

@@ -106,18 +106,16 @@ function assignmentMail(env, plan, shift) {
 
 function openMonthMail(env, plan, person, month) {
   const link = applicationLink(env, {pohled:"brigadnik", cast:"pridat", den:month + "-01"});
-  if (!link) return "failed";
   const title = "Zadej si směny na " + noticeMonth.format(new Date(month + "-01T12:00:00Z"));
-  return sendNotice(env, toWorker(env, plan, person.id, "month"), `month/${month}/${person.id}`, "YourGames · Brigádník · " + title,
+  return composeNotice(env, toWorker(env, plan, person.id, "month"), `month/${month}/${person.id}`, "YourGames · Brigádník · " + title,
     {title, lead:"Otevřel se další měsíc. Vyber dny, kdy můžeš přijít, a vedoucí ti je potvrdí.", action:["Přidat směny", link]});
 }
 
 function freeShiftsMail(env, plan, person, shifts) {
   const sorted = [...shifts].sort((a, b) => a.day.localeCompare(b.day) || a.start - b.start), [first] = sorted;
   const link = applicationLink(env, {pohled:"brigadnik", volne:"1"});
-  if (!link) return "failed";
   const many = sorted.length > 1, title = many ? "Volné směny" : "Volná směna";
-  return sendNotice(env, toWorker(env, plan, person.id, "offers"), `offers/${first.id}/${first.offeredAt}/${person.id}`,
+  return composeNotice(env, toWorker(env, plan, person.id, "offers"), `offers/${first.id}/${first.offeredAt}/${person.id}`,
     "YourGames · Brigádník · " + title + " · " + (many ? shiftCount(sorted.length) : noticeSlot(first)),
     {title, lead:many ? "Hledáme někoho na tyhle směny. Když můžeš přijít, požádej o ně v rozpisu." : "Hledáme někoho na tuhle směnu. Když můžeš přijít, požádej o ni v rozpisu.",
       shifts:sorted.map(slotOf), action:["Otevřít volné směny", link]});
@@ -139,7 +137,7 @@ async function confirmationMail(env, plan, shifts, keyPrefix="schedule/") {
       "YourGames · Brigádník · " + title + " · " + (many ? shiftCount(items.length) : noticeSlot(first)),
       {title, lead:many ? "Vedoucí ti potvrdil tyto směny." : "Vedoucí ti potvrdil směnu.", shifts:items.map(shiftOf), action:["Otevřít moje směny", link]}));
   }
-  return ["failed","sent","off"].find(status => results.includes(status));
+  return ["failed","later","sent","off"].find(status => results.includes(status));
 }
 
 function rescheduleMail(env, plan, shift, revision) {
@@ -170,14 +168,30 @@ function notifyRegistration(env, {id,approved,...people}, trial=false) {
     {title, lead:(trial ? "Soukromá zkouška bez změn v rozpisu.\n\n" : "") + lead, action:[approved ? "Otevřít moje směny" : "Otevřít žádosti o registraci", link]});
 }
 
-// Sends one message to each address. A failure is only logged, the change itself is already stored.
-async function sendNotice(env,{to,replyTo,off,optional},key,subject,message) {
-  if(off) return "off";
-  const kind="e-mail se neodeslal · "+key.split("/")[0];
-  if(!to.length) logError(kind,"chybí příjemce");
-  const bodies=messageBodies(env,{...message,profile:optional && applicationLink(env,{pohled:optional,cast:"profil"})});
-  const results=await Promise.allSettled(to.map((address,index)=>
-    env.sendMail({to:address,replyTo,subject,...bodies,key:index?key+"/"+index:key})));
-  for(const {reason} of results.filter(result=>result.status==="rejected")) logError(kind,reason);
-  return to.length && results.every(result=>result.status==="fulfilled") ? "sent" : "failed";
+// Messages from the server itself wait in the outbox only as {announce}. They are composed when they are being sent,
+// so a late one does not offer a shift which is already taken. Nothing comes back when there is no reason to write.
+function announcedMail(env, {announce, worker, shifts, month}) {
+  const {plan} = transaction(env.DB, "DEFERRED", () => loadPlan(env.DB));
+  if (!activeWorker(plan, worker)) return;
+  if (announce === "month") return openMonthMail(env, plan, {id:worker}, month)[0];
+  const suitable = plan.shifts.filter(shift => shifts.includes(shift.id) && shift.status === "open" && !offerRequestProblem(plan, shift, {id:worker}));
+  if (suitable.length) return freeShiftsMail(env, plan, {id:worker}, suitable)[0];
+}
+
+// One mail for each address.
+function composeNotice(env, {to, replyTo, optional}, key, subject, message) {
+  const bodies = messageBodies(env, {...message, profile:optional && applicationLink(env, {pohled:optional, cast:"profil"})});
+  return to.map((address, index) => ({to:address, replyTo, subject, ...bodies, key:index ? key + "/" + index : key}));
+}
+
+// The change itself is already stored. "later" says that the message waits in the outbox and will be tried again.
+async function sendNotice(env, people, key, subject, message) {
+  if (people.off) return "off";
+  if (!people.to.length) {
+    logError("e-mail se neodeslal · " + key.split("/")[0], "chybí příjemce");
+    return "failed";
+  }
+  for (const mail of composeNotice(env, people, key, subject, message)) queueMail(env.DB, mail.key, mail.to, mail);
+  const gone = await Promise.all(people.to.map(address => sendTo(env, address)));
+  return gone.every(Boolean) ? "sent" : "later";
 }
