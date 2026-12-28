@@ -29,7 +29,10 @@ const server = createServer((req, res) => {
 });
 server.listen(config.port, "127.0.0.1", () => console.log(`Rozpis směn běží na 127.0.0.1:${config.port} pro ${config.origin}`));
 
+const ticking = setInterval(() => worker.tick(env), 60_000);
+
 function stop() {
+  clearInterval(ticking);
   server.close(() => {
     db.close();
     process.exit(0);

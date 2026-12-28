@@ -195,7 +195,8 @@ function duo(left,right,style="") {
 // E-mails which can be turned off, the server has the same list in optionalNotices.
 const noticeTexts = workerView ? {
   confirmation:["Potvrzené směny","Vedoucí ti potvrdí směnu nebo náhradu."],
-  decision:["Rozhodnutí o zrušení směny","Vedoucí schválí, nebo zamítne tvoji žádost o zrušení."]
+  decision:["Rozhodnutí o zrušení směny","Vedoucí schválí, nebo zamítne tvoji žádost o zrušení."],
+  offers:["Volné směny","Někdo zrušil směnu nebo vedoucí přidal novou a hledá se na ni člověk."]
 } : {
   availability:["Žádosti o směny","Brigádník napíše, kdy může přijít."],
   offer:["Zájem o volnou směnu","Brigádník se přihlásí na směnu, která je volná."],
@@ -210,7 +211,7 @@ function profilePage() {
   return `<h1>Můj profil</h1>
     <section class="panel"><h2>${escapeText(name||email)}</h2><p>${name?escapeText(email)+" · ":""}${roleNames[state.role]}</p></section>
     <section class="panel"><h2>Které e-maily mi mají chodit</h2>${Object.entries(noticeTexts).map(notice).join("")}
-      <p class="hint">Co vypneš, uvidíš dál v záložce ${workerView?"Moje směny":"Přehled"}. Vždycky ti přijde přihlašovací kód${workerView?" a zpráva, že vedoucí tvoji směnu změnil nebo zrušil":""}.</p></section>`;
+      <p class="hint">Co vypneš, uvidíš dál v záložce ${workerView?"Moje směny":"Přehled"}. Vždycky ti přijde přihlašovací kód${workerView?" a zpráva, že ti vedoucí směnu zapsal, změnil nebo zrušil":""}.</p></section>`;
 }
 
 // The same choice is written in register.html.
@@ -218,9 +219,10 @@ const groupChoice = () => `<fieldset class="choice"><legend>Jsem</legend>${Objec
   .map(([group,label])=>`<label><input type="radio" name="group" value="${group}" required>${label}</label>`).join("")}</fieldset>`;
 const emptyState = (title,text,action="") => `<section class="panel empty-state"><img src="/gorila.webp" alt="" width="96" height="96"><h2>${title}</h2><p>${text}</p>${action}</section>`;
 
-function tabBar(active,badge,explained) {
+// The first tab shows what waits for the person, "offered" are the free shifts a worker can ask for.
+function tabBar(active,badge,explained,offered=0) {
   return `<nav class="tabs" aria-label="Části aplikace">${Object.entries(tabs).map(([key,[label,sign]],index)=>
-    `<button type="button" data-tab="${key}" ${key===active?'aria-current="page"':""}>${icon(sign)}${label}${!index&&badge?`<b class="todo" title="${explained}">${badge}</b>`:""}</button>`).join("")}</nav>`;
+    `<button type="button" data-tab="${key}" ${key===active?'aria-current="page"':""}>${icon(sign)}${label}${!index&&badge?`<b class="todo" title="${explained}">${badge}</b>`:""}${key==="pridat"&&offered?`<b class="todo offered" title="Volné směny">${offered}</b>`:""}</button>`).join("")}</nav>`;
 }
 // Arrows for the neighbours, the name itself for any other month. The name says which month it changes.
 function monthSwitch(months,shown,name) {

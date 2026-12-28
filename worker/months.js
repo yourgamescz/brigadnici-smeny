@@ -1,4 +1,9 @@
 const forMonth=(month,item)=>item.day.slice(0,7)===month;
+function lastDayOf(month) {
+  const next=new Date(month+"-01T12:00:00Z");
+  next.setUTCMonth(next.getUTCMonth()+1,0);
+  return next.toISOString().slice(0,10);
+}
 function monthlyReport(plan,month) {
   const shifts=plan.shifts.filter(s=>forMonth(month,s)&&s.status==="confirmed");
   const totals=new Map();
@@ -26,6 +31,8 @@ function monthAction(plan,data) {
   const at=nowSeconds();
   if(action==="closeMonth") {
     if(closed) return "Měsíc už je uzavřený.";
+    // Earlier it would lock a month in which people still ask for shifts.
+    if(pragueNow().day<lastDayOf(month)) return "Měsíc jde uzavřít až od jeho posledního dne.";
     const report=monthlyReport(plan,month);
     if(report.issues.length) return "Nejdřív dořeš žádosti o zrušení, docházku a schválení hodin.";
     const version=plan.monthLog.filter(entry=>entry.month===month&&entry.action==="closeMonth").length+1;

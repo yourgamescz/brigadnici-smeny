@@ -40,6 +40,7 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 | `web/login.js` | přihlášení i registrace |
 | `web/header.html`, `web/account.js` | horní lišta na všech stránkách: kdo je přihlášený, jeho nabídka a odhlášení |
 | `web/style.css`, `web/fonts/` | vzhled a písmo Barlow (licence OFL je u něj) |
+| `web/manifest.webmanifest`, `web/ikona-*.png` | ikona pro plochu telefonu. Otevírá se v prohlížeči, protože samostatná aplikace by na iPhonu chtěla vlastní přihlášení |
 | `server.mjs`, `config.mjs`, `http.mjs` | provozní server a jeho nastavení |
 | `add-manager.mjs` | přidání vedoucího z příkazové řádky |
 | `mail.mjs` | odesílání e-mailů přes SMTP nebo Resend |
@@ -62,9 +63,12 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 - **Časy** jsou minuty od půlnoci, dny text `RRRR-MM-DD`, čas se počítá v pásmu Europe/Prague.
 - **Rok nepatří do kódu.** Plánovat jde od `first_day` v tabulce `settings` do konce roku, od prosince do konce příštího. Na serveru to hlídá `plannable()`, prohlížeč dostává `firstDay` a `lastDay`.
 - **E-maily** posílej přes `env.sendMail()`. Při neúspěchu vyhodí chybu, uloženou změnu to nesmí zrušit.
-- **Vypnuté e-maily** má každý u sebe v `muted`. Příjemce vybírej jen přes `toManagers()` a `toWorker()`. Co jde vypnout, říká `optionalNotices` ve `worker/notifications.js` a texty k tomu jsou v `noticeTexts` ve `web/shared.js`, měň je společně. Vypnout nejde přihlašovací kód, schválení registrace ani změna a zrušení směny vedoucím. Výsledek `off` znamená, že e-mail nikdo nechce, chyba to není.
+- **Vypnuté e-maily** má každý u sebe v `muted`. Příjemce vybírej jen přes `toManagers()` a `toWorker()`. Co jde vypnout, říká `optionalNotices` ve `worker/notifications.js` a texty k tomu jsou v `noticeTexts` ve `web/shared.js`, měň je společně. Vypnout nejde přihlašovací kód, schválení registrace ani směna, kterou vedoucí zapsal, změnil nebo zrušil. Výsledek `off` znamená, že e-mail nikdo nechce, chyba to není.
 - **Nové nastavení** přidej do `config.mjs`, `deploy/brigadnici-smeny.env.example` a `dev.mjs`.
 - **Chyby na serveru** zapisuj přes `logError()`. Do logu nepatří e-maily, jména, kódy ani registrační odkaz.
+- **Volná směna** má v `offeredAt`, od kdy je volná. `announceOffers()` pošle brigádníkům jeden souhrn, až 10 minut žádná nová nepřibude, a jen těm, kdo o ni můžou požádat. Spouští ho `tick()` každou minutu ze `server.mjs`. Do příštího souhrnu se pamatuje jen čas v `settings`, směny se tím nemění.
+- **Směnu rovnou člověku** zapisuje akce `assign`. Směna, která už skončila, dostane i docházku a čeká na schválení. E-mail o zapsané směně vypnout nejde, protože o ni člověk nežádal.
+- **Uzavřít měsíc** jde až od jeho posledního dne, hlídá to server i prohlížeč.
 - **Každý `<script>` v HTML** musí začínat `data-cfasync="false"`, jinak ho Cloudflare spustí až po načtení stránky.
 - **Hotovou migraci neupravuj**, přidej novou.
 - **Každý má jeden pohled podle role.** Vedoucí se na obrazovku brigádníka nepřepne. Na vyzkoušení si založ brigádníka s vlastním e-mailem a přihlas se za něj v jiném prohlížeči nebo na druhém portu.
@@ -77,6 +81,7 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 - Přihlašuje se jen e-mailem a jednorázovým kódem. Hlavičkám od hostingu se nevěří.
 - Brigádník je vždy holka, nebo kluk (`team` v databázi, `group` v kódu). Vybírá si to při registraci, u ručně přidaného to vyplní vedoucí. Když to nikdo nevyplní, je to kluk.
 - Nový brigádník přichází přes `/registrace/<token>`. Přístup k rozpisu dostane až po schválení vedoucím.
+- Přihlášení platí měsíc od poslední návštěvy, prodlužuje ho `stayIn()`.
 - Kdo je přihlášený, vrací `/api/account`, každému jen jeho vlastní jméno a e-mail. Odhlášení (`/api/logout`) ukončí jen to jedno zařízení.
 - Schválený e-mail se přes registraci normálně přihlásí. Neznámému e-mailu přihlášení řekne, ať požádá o registrační odkaz.
 
@@ -85,7 +90,7 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 - Česky, tykat, krátké věty. Hláška má říct, co se stalo a co má člověk udělat.
 - Brigádník používá hlavně mobil. Každou obrazovku zkontroluj na šířce 375 px i na počítači.
 - Každá role má svoje záložky, na mobilu dole, na počítači v liště. Každá věc patří jen do jedné z nich, podrobnosti se rozbalují až klepnutím.
-  - Brigádník: Moje směny (co ho čeká a co má udělat), Přidat směny (dny, pak čas) a Hodiny.
+  - Brigádník: Moje směny (co ho čeká a co má udělat), Přidat směny (dny, pak čas) a Hodiny. Jen Volné směny jsou schválně v prvních dvou, aby si jich všiml každý.
   - Manažer: jen Kalendář bez tlačítek, proto žádné záložky nemá. V kódu to hlídá `onlyLooks()`.
   - Vedoucí: Přehled (příštích 7 dní a všechno, co čeká na rozhodnutí, rovnou s tlačítky), Kalendář (měsíc a vybraný den), Hodiny (uzávěrka ve třech krocích a výkaz) a Lidé.
 - Můj profil se otevírá z nabídky pod jménem a záložku nemá. Každý si v něm vypne e-maily, které nechce. Manažer ho nemá, žádné mu nechodí.

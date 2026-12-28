@@ -177,6 +177,7 @@ i.over{color:var(--text)}
 .tabs .icon{width:21px;height:21px;margin:0}
 .tabs [aria-current] .icon{color:var(--accent)}
 .tabs .todo{margin:0}
+.tabs .offered{background:var(--accent);color:var(--on-accent)}
 
 /* Messages and questions */
 .toasts{position:fixed;z-index:12;top:calc(var(--bar) + 10px);left:0;right:0;display:grid;justify-items:center;gap:8px;padding:0 var(--gutter);pointer-events:none}
@@ -229,6 +230,7 @@ button.line>.line-main>.icon:last-child{margin:0;color:var(--faint)}
 .date{flex:none;width:52px;font-size:.82rem;line-height:1.25;color:var(--muted)}
 .date b{display:block;font-size:1.05rem;color:var(--text);white-space:nowrap}
 .line-text{flex:1;min-width:0;line-height:1.35}
+.line-text:has(>strong>.unbroken){min-width:min-content}
 .line-text strong,.line-text small,.line-time small{display:block}
 .line-text small,.line-time small{color:var(--muted)}
 /* The line under a name starts where the name does, not under its icon. */

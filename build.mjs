@@ -7,13 +7,14 @@ async function concatenate(paths) {
 }
 
 export const assets = Object.fromEntries(await Promise.all(
-  ["index.html", "style.css", "login.html", "register.html", "invite-invalid.html", "account.js", "login.js"].map(async (name) => [name, await sourceFile("web/" + name)]),
+  ["index.html", "style.css", "login.html", "register.html", "invite-invalid.html", "account.js", "login.js", "manifest.webmanifest"].map(async (name) => [name, await sourceFile("web/" + name)]),
 ));
 assets["app.js"] = await concatenate(["shared", "manager", "worker", "app"].map(name => "web/" + name + ".js"));
 const header = await sourceFile("web/header.html");
 for (const page of ["index.html", "login.html", "register.html", "invite-invalid.html"]) assets[page] = assets[page].replace("<!--header-->", header.trim());
 const binary = (name) => readFile(new URL("web/" + name, import.meta.url), "base64");
 assets.logo = await binary("gorila.webp");
+assets.icons = Object.fromEntries(await Promise.all(["ikona-180.png", "ikona-192.png", "ikona-512.png"].map(async (name) => ["/" + name, await binary(name)])));
 assets.fonts = Object.fromEntries(await Promise.all(
   (await readdir(new URL("web/fonts/", import.meta.url))).filter(name => name.endsWith(".woff2")).map(async name => [name, await binary("fonts/" + name)]),
 ));

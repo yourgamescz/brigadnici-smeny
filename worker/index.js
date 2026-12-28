@@ -115,6 +115,10 @@ async function issue(env, request, email, registered) {
 // A session belongs to a verified e-mail. Its subject ends it when the person is archived, gets another e-mail or another role.
 const memberSubject = (member) => member.id + ":" + member.version;
 
+// Somebody stays signed in for a month from the last visit.
+const sessionLength = 30 * 86400;
+const sessionCookie = (token, age) => `__Host-roster-trial=${token}; Path=/; Max-Age=${age}; Secure; HttpOnly; SameSite=Strict`;
+
 async function verify(env, challenge, code) {
   if (typeof challenge !== "string" || !/^[0-9a-f-]{36}$/.test(challenge) || typeof code !== "string" || !/^\d{6}$/.test(code)) {
     return reply({ error: "Zadej šestimístný kód." }, 400);
@@ -132,27 +136,35 @@ async function verify(env, challenge, code) {
   const token = crypto.randomUUID() + crypto.randomUUID();
   const sessionKey = await digest(env.SESSION_SECRET, "session:" + token);
   env.DB.prepare("DELETE FROM sessions WHERE expires<=?").run(now);
-  env.DB.prepare("INSERT INTO sessions VALUES(?,?,?,?)").run(sessionKey, email, subject, now + 604800);
-  return reply({ ok: true }, 200, {
-    "Set-Cookie": `__Host-roster-trial=${token}; Path=/; Max-Age=604800; Secure; HttpOnly; SameSite=Strict`,
-  });
+  env.DB.prepare("INSERT INTO sessions VALUES(?,?,?,?)").run(sessionKey, email, subject, now + sessionLength);
+  return reply({ ok: true }, 200, { "Set-Cookie": sessionCookie(token, sessionLength) });
 }
 
+const sessionToken = (request) => request.headers.get("Cookie")?.match(/(?:^|;\s*)__Host-roster-trial=([a-f0-9-]{72})(?:;|$)/)?.[1];
 async function requestSessionKey(env, request) {
-  const token = request.headers.get("Cookie")?.match(/(?:^|;\s*)__Host-roster-trial=([a-f0-9-]{72})(?:;|$)/)?.[1];
+  const token = sessionToken(request);
   return token ? digest(env.SESSION_SECRET, "session:" + token) : null;
 }
 
 async function currentSession(env, request) {
   const key = await requestSessionKey(env, request);
-  return key && env.DB.prepare("SELECT email,subject FROM sessions WHERE session_key=? AND expires>?").get(key, nowSeconds());
+  return key && env.DB.prepare("SELECT session_key AS key,email,subject,expires FROM sessions WHERE session_key=? AND expires>?").get(key, nowSeconds());
+}
+
+// Moves the end of the session, once a day is enough.
+function stayIn(env, request, session, response) {
+  const expires = nowSeconds() + sessionLength;
+  if (!response.ok || expires - session.expires < 86400) return response;
+  env.DB.prepare("UPDATE sessions SET expires=? WHERE session_key=?").run(expires, session.key);
+  response.headers.set("Set-Cookie", sessionCookie(sessionToken(request), sessionLength));
+  return response;
 }
 
 async function logout(env, request) {
   const key = await requestSessionKey(env, request);
   if (key) env.DB.prepare("DELETE FROM sessions WHERE session_key=?").run(key);
   return reply({ ok: true }, 200, {
-    "Set-Cookie": "__Host-roster-trial=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict",
+    "Set-Cookie": sessionCookie("", 0),
   });
 }
 
@@ -199,6 +211,7 @@ const routes = new Map([
   ["/", ["index.html", "text/html"]], ["/prihlaseni", ["login.html", "text/html"]],
   ["/style.css", ["style.css", "text/css"]], ["/app.js", ["app.js", "text/javascript"]],
   ["/account.js", ["account.js", "text/javascript"]], ["/login.js", ["login.js", "text/javascript"]],
+  ["/manifest.webmanifest", ["manifest.webmanifest", "application/manifest+json"]],
 ]);
 
 async function readJson(request, maxBytes) {
@@ -244,6 +257,7 @@ async function handleRequest(request, env) {
   if (request.method === "GET") {
     const font = url.pathname.match(/^\/fonts\/([a-z0-9-]+\.woff2)$/)?.[1];
     if (url.pathname === "/gorila.webp") return file(assets.logo, "image/webp");
+    if (Object.hasOwn(assets.icons, url.pathname)) return file(assets.icons[url.pathname], "image/png");
     if (Object.hasOwn(assets.fonts, font)) return file(assets.fonts[font], "font/woff2");
   }
   const asset = routes.get(url.pathname);
@@ -266,10 +280,11 @@ async function handleRequest(request, env) {
   }
   let actor;
   if (roster) {
-    const access = authorize(env, await currentSession(env, request), {mine, trial});
+    const session = await currentSession(env, request);
+    const access = authorize(env, session, {mine, trial});
     if (access.denied) return access.denied;
     actor = access.actor;
-    if (request.method === "GET") return open(env,actor);
+    if (request.method === "GET") return stayIn(env,request,session,await open(env,actor));
   }
   const type = request.headers.get("Content-Type")?.split(";",1)[0].trim();
   if (request.method !== "POST" || request.headers.get("Origin") !== url.origin ||
@@ -286,6 +301,14 @@ async function handleRequest(request, env) {
 }
 
 export default {
+  // Work which does not wait for a request. "quiet" is how long nothing new may be offered before workers get the message.
+  async tick(env, quiet) {
+    try {
+      await announceOffers(env,quiet);
+    } catch (error) {
+      logError("volné směny se neoznámily", error);
+    }
+  },
   async fetch(request, env) {
     try {
       return await handleRequest(request,env);

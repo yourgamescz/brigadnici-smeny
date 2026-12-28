@@ -283,6 +283,19 @@ function availableWindow(day,start,now=pragueNow()) {
   return day>=now.day && day.slice(0,7)<=next.toISOString().slice(0,7) &&
     (day!==now.day || start>now.minutes);
 }
+// The manager writes down somebody who agreed in another way, or who came without a plan.
+function assignShift(plan,{day,duty,worker},time) {
+  if(!activeWorker(plan,worker))return "Vyber brigádníka ze seznamu.";
+  if(plan.capacity.closedDays?.[day])return "Tento den je zavřený.";
+  if(!time||!plannable(plan,day))return "Zkontroluj datum a čas. Konec musí být po začátku.";
+  const shift={id:crypto.randomUUID(),day,...time,worker,status:"confirmed",confirmedAt:nowSeconds(),duty:duty??"packing",changes:[]};
+  if(confirmedConflict(plan,worker,shift))return "V tomhle čase už má tenhle člověk jinou směnu.";
+  // Nobody has to write the hours of a shift which is over, they are the ones just filled in. They still wait for approval.
+  if(shiftEnded(shift))shift.reported=shift.actual=time;
+  // What they asked for at the same time is settled by this.
+  plan.availability=plan.availability.filter(item=>item.worker!==worker||!overlaps(item,shift));
+  plan.shifts.push(shift);
+}
 function change(plan, data, actor) {
   const {availability, shifts} = plan;
   const {day, action, id} = data;
@@ -326,7 +339,7 @@ function change(plan, data, actor) {
     Object.assign(shift,next);
     return;
   }
-  if(["shift","setDuty"].includes(action)) {
+  if(["shift","setDuty","assign"].includes(action)) {
     if(!actor.manager)return "Činnost nastavuje vedoucí.";
     if(!["packing","returns","labels"].includes(data.duty??"packing"))return "Neplatná činnost.";
     if(action==="setDuty") {
@@ -335,6 +348,7 @@ function change(plan, data, actor) {
       return;
     }
   }
+  if(action==="assign") return assignShift(plan,data,time) || undefined;
   if(action==="editAvailability" && (!slot||slot.worker!==actor.id))return missing;
   if (["availability","editAvailability","shift"].includes(action)) {
     if(plan.capacity.closedDays?.[day])return "Tento den je zavřený.";
@@ -353,7 +367,7 @@ function change(plan, data, actor) {
         return "Směna musí být v zadané dostupnosti.";
       if(worker) item.worker=worker;
       item.status = id ? "confirmed" : "open";
-      if(id)item.confirmedAt=nowSeconds();
+      item[id ? "confirmedAt" : "offeredAt"]=nowSeconds();
       item.duty=data.duty??"packing";
       item.changes=[];
       if (slot) availability.splice(availability.indexOf(slot),1);
@@ -384,6 +398,7 @@ function change(plan, data, actor) {
     shift.confirmedAt=nowSeconds();
     delete shift.absent;
     delete shift.note;
+    delete shift.offeredAt;
     closeOfferRequests(plan,shift,match.id);
     const availabilityIndex=availability.indexOf(match);
     if(availabilityIndex>=0)availability.splice(availabilityIndex,1);
@@ -407,6 +422,7 @@ function change(plan, data, actor) {
         shift.absent=shift.worker;
         delete shift.worker;
         shift.status="open";
+        shift.offeredAt=nowSeconds();
         shift.note="";
       }
     } else {

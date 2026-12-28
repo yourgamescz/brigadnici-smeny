@@ -29,11 +29,11 @@ function countLabel(count, forms) {
   return count + " " + forms[count === 1 ? 0 : count < 5 ? 1 : 2];
 }
 
-// What people can turn off in their profile, web/shared.js has the texts. The rest always arrives: a shift changed
-// or cancelled by the manager comes as a surprise and nobody would look for it.
+// What people can turn off in their profile, web/shared.js has the texts. The rest always arrives: a shift changed,
+// cancelled or written down by the manager comes as a surprise and nobody would look for it.
 const optionalNotices = {
   manager:["availability","offer","absence","registration"],
-  worker:["confirmation","decision"]
+  worker:["confirmation","decision","offers"]
 };
 const managersOf = plan => plan.members.filter(person => person.active && person.role === "manager");
 // "off" says that nobody gets the message because they do not want it, which is not a failure.
@@ -85,6 +85,27 @@ function decisionMail(env, plan, request) {
     `YourGames · Brigádník · Zrušení směny ${approved ? "schváleno" : "zamítnuto"} · ${noticeSlot(request)}`,
     (approved ? "Vedoucí schválil zrušení směny. Už na ni nechoď." : "Vedoucí žádost o zrušení zamítl. Směna platí a máš na ni přijít.") +
     "\n\n" + noticeSlot(request) + "\n\nOtevřít moje směny\n" + link);
+}
+
+function assignmentMail(env, plan, shift) {
+  const link = applicationLink(env, {pohled:"brigadnik", den:shift.day});
+  if (!link) return "failed";
+  return sendNotice(env, toWorker(env, plan, shift.worker), "assigned/" + shift.id,
+    "YourGames · Brigádník · Nová směna · " + noticeSlot(shift),
+    `Vedoucí ti zapsal směnu.\n\n${noticeSlot(shift)} · ${dutyNames[shift.duty] || dutyNames.packing}\n\n` +
+    `Jestli nemůžeš přijít, požádej v rozpisu o zrušení.\n\nOtevřít moje směny\n${link}`);
+}
+
+function freeShiftsMail(env, plan, person, shifts) {
+  const sorted = [...shifts].sort((a, b) => a.day.localeCompare(b.day) || a.start - b.start), [first] = sorted;
+  const link = applicationLink(env, {pohled:"brigadnik", volne:"1"});
+  if (!link) return "failed";
+  const many = sorted.length > 1;
+  return sendNotice(env, toWorker(env, plan, person.id, "offers"), `offers/${first.id}/${first.offeredAt}/${person.id}`,
+    "YourGames · Brigádník · " + (many ? "Volné směny · " + countLabel(sorted.length, ["směna", "směny", "směn"]) : "Volná směna · " + noticeSlot(first)),
+    (many ? "Hledáme někoho na tyhle směny. Když můžeš přijít, požádej o ně v rozpisu." : "Hledáme někoho na tuhle směnu. Když můžeš přijít, požádej o ni v rozpisu.") +
+    "\n\n" + sorted.map(noticeSlot).join("\n") + "\n\nOtevřít volné směny\n" + link +
+    "\n\nTyhle e-maily si můžeš vypnout v rozpisu, klepni na svoje jméno a na Můj profil.");
 }
 
 async function confirmationMail(env, plan, shifts, keyPrefix="schedule/") {

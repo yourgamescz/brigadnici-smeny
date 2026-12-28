@@ -634,7 +634,14 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  const before=await download();
  assert.equal(approved.reports[month].rows.find(r=>r.name===member.name).approved,450);
  for(const action of ["closeMonth","reopenMonth","exportHours"]) await act(2,two,{action,month},403);
+ // Not before the last day, people could not ask for the rest of the month.
+ const before30=fixtureNow;
+ db.exec("UPDATE sessions SET expires=expires+40000000");
+ fixtureNow=Date.parse("2027-07-30T12:00:00Z");
+ assert.match((await write(desktop,"closeMonth",{month},400)).error,/až od jeho posledního dne/);
+ fixtureNow=Date.parse("2027-07-31T12:00:00Z");
  const closed=await write(desktop,"closeMonth",{month});
+ fixtureNow=before30;
  assert.ok(closed.closed[month]);
  const final=await download();
  assert.ok(!final.equals(before));
@@ -985,12 +992,159 @@ env.STAFF_LOGIN_ENABLED="yes";
     const {view,run}=await openPage(`?pohled=${role}&cast=profil`,{...data,muted:data.role==="worker"?["decision"]:[]});
     assert.match(view.innerHTML,/<h1>Můj profil<\/h1>.*Které e-maily mi mají chodit.*přihlašovací kód/s);
     const offered=[...view.innerHTML.matchAll(/data-notice="(\w+)" (checked)?/g)].map(([,notice,on])=>[notice,Boolean(on)]);
-    assert.deepEqual(offered,role==="vedouci"?["availability","offer","absence","registration"].map(notice=>[notice,true]):[["confirmation",true],["decision",false]]);
+    assert.deepEqual(offered,role==="vedouci"?["availability","offer","absence","registration"].map(notice=>[notice,true]):[["confirmation",true],["decision",false],["offers",true]]);
     const send=data=>role==="vedouci"?write(desktop,"setNotice",data):act(2,cookie,{action:"setNotice",...data});
     for(const [notice] of offered) for(const on of [false,true]) await send({notice,on});
     assert.equal(run('tab'),"profil");
   }
   console.log("Own choice of e-mails in the profile, mandatory ones and other managers OK");
+}
+
+{
+  // The manager writes a shift straight to a person, also afterwards when somebody came without a plan.
+  const outbound=[], real=fixtureNow;
+  globalThis.fetch=async(_,options)=>{outbound.push(JSON.parse(options.body));return {ok:true}};
+  const slot={day:"2027-01-13",start:"09:00",end:"13:00",duty:"returns"};
+  db.exec("UPDATE sessions SET expires=expires+40000000");
+  fixtureNow=Date.parse("2027-01-13T10:00:00Z");
+  await act(2,two,{action:"assign",...slot,worker:b.id},403);
+  const {account}=await read(desktop);
+  for(const worker of [undefined,"","nobody",account]) await write(desktop,"assign",{...slot,worker},400);
+  for(const wrong of [{end:"09:00"},{duty:"x"},{day:"2026-12-31"},{day:undefined}]) await write(desktop,"assign",{...slot,...wrong,worker:b.id},400);
+
+  // What the person asked for at that time is settled, the rest stays.
+  const asked=(await act(2,two,{action:"availability",entries:[{...slot,start:"14:00",end:"16:00"},{...slot,day:"2027-01-14"}]})).availability.map(item=>item.id).slice(-2);
+  await act(2,two,{action:"setNotice",notice:"confirmation",on:false});
+  outbound.length=0;
+  const running=await write(desktop,"assign",{...slot,end:"15:00",worker:b.id});
+  const first=running.shifts.at(-1);
+  assert.deepEqual([first.worker,first.status,first.duty,first.actual],[b.id,"confirmed","returns",undefined]);
+  assert.deepEqual(running.availability.filter(item=>asked.includes(item.id)).map(item=>item.id),[asked[1]]);
+  // It is news to the person, so the e-mail comes even to those who turned off confirmations.
+  assert.equal(running.notification,"sent");
+  assert.deepEqual(outbound.map(m=>m.to[0]),[profile(2).email]);
+  assert.match(outbound[0].text,/Vedoucí ti zapsal směnu.*09:00–15:00 · Vratky.*požádej v rozpisu o zrušení/s);
+  assert.match((await write(desktop,"assign",{...slot,start:"14:00",end:"16:00",worker:b.id},400)).error,/už má tenhle člověk jinou směnu/);
+
+  // A day which is over brings the hours as well. They wait for approval like any others and nobody gets an e-mail.
+  outbound.length=0;
+  const past=await write(desktop,"assign",{...slot,day:"2027-01-12",worker:b.id});
+  const worked=past.shifts.at(-1);
+  assert.deepEqual([worked.actual,worked.reported,worked.approved,past.notification],[{start:540,end:780},{start:540,end:780},undefined,undefined]);
+  assert.equal(outbound.length,0);
+  assert.ok(past.reports["2027-01"].issues.some(({id,issue})=>id===worked.id&&issue==="Čeká na schválení"));
+  assert.deepEqual((await mine(2,two)).shifts.find(item=>item.id===worked.id).actual,{start:540,end:780});
+  await write(desktop,"approveHours",{id:worked.id});
+  await write(desktop,"setDayClosed",{day:"2027-01-11",closed:true});
+  await write(desktop,"assign",{...slot,day:"2027-01-11",worker:b.id},400);
+  await write(desktop,"setDayClosed",{day:"2027-01-11",closed:false});
+
+  // The form offers everybody active. In the past there is no free shift, nobody could ask for it.
+  const state=await read(desktop);
+  for(const [day,label] of [["2027-01-12","Vyber brigádníka"],["2027-01-14","Zatím nikdo, nabídnout jako volnou"]]) {
+    const {view}=await openPage("?pohled=vedouci&cast=kalendar&den="+day,state);
+    const choice=view.innerHTML.match(/<select name="worker"( required)?.*?<\/select>/s);
+    assert.ok(choice[0].includes(label));
+    assert.equal(Boolean(choice[1]),day==="2027-01-12");
+    assert.deepEqual([...choice[0].matchAll(/value="([^"]+)"/g)].map(match=>match[1]).sort(),state.members.filter(p=>p.role==="worker"&&p.active).map(p=>p.id).sort());
+  }
+  await write(desktop,"reopenHours",{id:worked.id});
+  for(const {id} of [worked]) await write(desktop,"clearActual",{id});
+  for(const {id} of [worked,first]) await write(desktop,"cancelShift",{id,reason:"Zkouška"});
+  await act(2,two,{action:"withdraw",id:asked[1]});
+  await act(2,two,{action:"setNotice",notice:"confirmation",on:true});
+  fixtureNow=real;
+  console.log("Shift written straight to a person, also afterwards with the hours OK");
+}
+
+{
+  // Workers hear about free shifts in one message, after the manager adds nothing for ten minutes.
+  const outbound=[], real=fixtureNow;
+  globalThis.fetch=async(_,options)=>{outbound.push(JSON.parse(options.body));return {ok:true}};
+  const later=seconds=>{fixtureNow+=seconds*1000};
+  const tick=async()=>{outbound.length=0;await worker.tick(env);return outbound.map(m=>[m.to[0],[...m.text.matchAll(/ledna 2027 · ([0-9:–]+)/g)].map(match=>match[1])])};
+  fixtureNow=Date.parse("2027-01-18T10:00:00Z");
+  later(601);
+  await worker.tick(env);
+  const free=async(day,start,end)=>(await write(desktop,"shift",{day,start,end,duty:"labels"})).shifts.at(-1);
+  const everybody=(await read(desktop)).members.filter(p=>p.role==="worker"&&p.active&&p.name);
+  const early=await free("2027-01-20","08:00","12:00");
+  assert.deepEqual(await tick(),[]);
+  later(500);
+  const second=await free("2027-01-19","14:00","16:00"), taken=await free("2027-01-20","13:00","15:00");
+  later(500);
+  assert.deepEqual(await tick(),[]);
+  // Meanwhile one is gone, one worker is busy, one has already asked and one does not want these messages.
+  const {revision}=await write(desktop,"remove",{id:taken.id});
+  await write(desktop,"assign",{day:"2027-01-20",start:"10:00",end:"11:00",worker:a.id});
+  await act(2,two,{action:"requestOffer",id:second.id});
+  later(101);
+  const news=new Map(await tick());
+  assert.deepEqual([...news.keys()].sort(),everybody.map(p=>p.email).sort());
+  assert.deepEqual(news.get(a.email),["14:00–16:00"]);
+  assert.deepEqual(news.get(b.email),["08:00–12:00"]);
+  assert.deepEqual(news.get(everybody.find(p=>![a.id,b.id].includes(p.id)).email),["14:00–16:00","08:00–12:00"]);
+  const [message]=outbound.filter(m=>m.to[0]===b.email);
+  assert.match(message.subject,/Volná směna · středa 20. ledna 2027 · 08:00–12:00/);
+  assert.match(message.text,/pohled=brigadnik&volne=1.*vypnout.*Můj profil/s);
+  assert.doesNotMatch(message.text,/Štítky/);
+  // Only once, and it does not count as a change of the shift, so nobody gets a conflict.
+  later(3600);
+  assert.deepEqual(await tick(),[]);
+  assert.equal((await read(desktop)).revision,revision+2);
+
+  // A shift freed by a cancellation is offered to everybody but the one who cancelled it.
+  await act(2,two,{action:"setNotice",notice:"offers",on:false});
+  const busy=(await read(desktop)).shifts.find(s=>s.worker===a.id&&s.day==="2027-01-20");
+  db.exec("DELETE FROM login_codes");
+  const {challenge}=await (await staff(1,{email:a.email},"","/api/trial/code")).json();
+  const pin=outbound.at(-1).text.match(/\d{6}/)[0];
+  const again=(await staff(1,{challenge,code:pin},"","/api/trial/verify")).headers.get("set-cookie").split(";")[0];
+  await act(1,again,{action:"absence",id:busy.id,note:"Nemůžu"});
+  await write(desktop,"grantCancellation",{id:busy.id,requestId:(await read(desktop)).requests.at(-1).id,offer:true});
+  later(601);
+  const told=(await tick()).map(([to])=>to);
+  assert.ok(!told.includes(a.email)&&!told.includes(b.email));
+  assert.equal(told.length,everybody.length-2);
+  // A failure is only written down, the server goes on.
+  await free("2027-01-21","08:00","12:00");
+  later(601);
+  await worker.tick({...env,sendMail:async()=>{throw new Error("offline")}});
+  await worker.tick({...env,DB:null});
+  for(const {id} of (await read(desktop)).shifts.filter(s=>s.status==="open"&&s.day.startsWith("2027-01"))) await write(desktop,"remove",{id});
+  await act(2,two,{action:"setNotice",notice:"offers",on:true});
+
+  // The worker sees them on the first tab as well and the other one shows how many there are.
+  const offer=(id,day)=>({id,day,start:480,end:720,status:"open",canRequest:true});
+  const own={...await mine(2,two),shifts:[offer("x","2027-01-20"),offer("y","2027-01-21"),{...offer("z","2027-01-22"),canRequest:false}]};
+  for(const part of ["","&cast=pridat"]) {
+    const {view}=await openPage("?pohled=brigadnik"+part,own);
+    assert.equal(view.innerHTML.match(/data-action="requestOffer"/g).length,2);
+    assert.match(view.innerHTML,/data-tab="pridat".*?class="todo offered" title="Volné směny">2</s);
+  }
+  assert.doesNotMatch((await openPage("?pohled=brigadnik",{...own,shifts:[]})).view.innerHTML,/Volné směny/);
+  fixtureNow=real;
+  console.log("One message about free shifts for those who can take them OK");
+}
+
+{
+  // Whoever comes at least once a month stays signed in.
+  const real=fixtureNow, day=86400000;
+  globalThis.fetch=async(_,options)=>{code=JSON.parse(options.body).text.match(/[0-9]{6}/)?.[0];return {ok:true}};
+  const fresh=await login();
+  assert.equal(db.prepare("SELECT expires FROM sessions ORDER BY rowid DESC LIMIT 1").get().expires,Math.floor(fixtureNow/1000)+30*86400);
+  const visit=async()=>(await call(undefined,fresh)).headers.get("set-cookie");
+  fixtureNow+=day/2;
+  assert.equal(await visit(),null);
+  fixtureNow+=29*day;
+  assert.equal(await visit(),`${fresh}; Path=/; Max-Age=2592000; Secure; HttpOnly; SameSite=Strict`);
+  assert.equal(await visit(),null);
+  fixtureNow+=29*day;
+  assert.equal((await call(undefined,fresh)).status,200);
+  fixtureNow+=30*day;
+  assert.equal((await call(undefined,fresh)).status,401);
+  fixtureNow=real;
+  console.log("Signed in for a month from the last visit OK");
 }
 
 {
@@ -1219,7 +1373,7 @@ env.STAFF_LOGIN_ENABLED="yes";
   const cell=day=>calendar.match(new RegExp(`data-day="${day}" aria-pressed.*?</button>`,"s"))[0];
   assert.doesNotMatch(cell("2027-01-04"),/day-people/);
   assert.match(cell("2027-01-18"),/1 z 4 míst, Chybí 3, 1 žádost o zrušení.*day-people/s);
-  for(const text of ["Kapacita na týden","Kapacita dne","Přidat volnou směnu","Zavřít den pro nové směny","Ukončené směny \\(1\\)","Znovu poslat e-mail"]) assert.match(calendar,new RegExp(text));
+  for(const text of ["Kapacita na týden","Kapacita dne","Přidat směnu","Zavřít den pro nové směny","Ukončené směny \\(1\\)","Znovu poslat e-mail"]) assert.match(calendar,new RegExp(text));
 
   // Only an exception is written next to a shift, one which is simply confirmed has no status.
   for(const [day,text] of [["2027-01-04","Chybí docházka"],["2027-01-05","Ke schválení"],["2027-01-06","Schváleno"],["2027-01-18","Žádost o zrušení"],["2027-01-21",undefined]])
@@ -1316,7 +1470,10 @@ env.STAFF_LOGIN_ENABLED="yes";
   await write(manager,"shift",{...slot,day:"2028-02-29"});
   await write(manager,"actual",{...slot,id:shift.id});
   await write(manager,"approveHours",{id:shift.id});
+  db.exec("UPDATE sessions SET expires=expires+4000000");
+  fixtureNow=Date.parse("2028-01-31T12:00:00Z");
   const closed=await write(manager,"closeMonth",{month:"2028-01"});
+  fixtureNow=Date.parse("2027-12-20T12:00:00Z");
   assert.equal(closed.reports["2028-01"].rows.find(row=>row.approved).approved,300);
   assert.ok(closed.reports["2027-07"].rows.length);
   const file=await call({revision:closed.revision,action:"exportHours",month:"2028-01"},manager);
@@ -1406,6 +1563,15 @@ env.STAFF_LOGIN_ENABLED="yes";
     assert.match(font.headers.get("cache-control"),/^public/);
   }
   assert.equal((await ask("/fonts/neni.woff2")).status,404);
+  // The icon for the home screen of a phone.
+  const {icons,start_url}=await (await ask("/manifest.webmanifest")).json();
+  assert.equal(start_url,"/");
+  for(const path of ["/ikona-180.png",...icons.map(icon=>icon.src)]) {
+    const icon=await ask(path);
+    assert.equal(icon.headers.get("content-type"),"image/png");
+    assert.equal(Buffer.from(await icon.arrayBuffer()).readUInt32BE(16),Number(path.match(/\d+/)[0]));
+  }
+  assert.match(await (await ask("/")).text(),/rel="apple-touch-icon" href="\/ikona-180.png">\s*<link rel="manifest"/);
   assert.equal((await ask("/")).headers.get("cache-control"),"no-store");
   console.log("Signed-in account in the top bar, sign-out and fonts OK");
 }

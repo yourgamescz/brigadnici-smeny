@@ -286,10 +286,23 @@ function dayFacts(c) {
     <p class="facts">${dutyCounts(dayWorkers(state.shifts.filter(onDay(selectedDay))).map(([,done])=>done))}</p>
     ${c.imbalance?`<p class="warn">${icon("alert")}Obsazeno, ale chybí ${c.imbalance}</p>`:""}`;
 }
+// A free shift is offered to everybody. With a person chosen it is valid at once, on a day which is over even with the hours.
+function newShiftForm() {
+  const over=selectedDay<pragueTime().day;
+  const people=(state.members||[]).filter(person=>person.active&&isWorker(person)).sort((a,b)=>(a.name||a.email).localeCompare(b.name||b.email,"cs"));
+  if(over&&!people.length) return '<p class="hint">Zatím tu není žádný brigádník, kterému by šla směna zapsat.</p>';
+  return `<form class="fields three" data-action="shift">
+    <label class="whole">${over?"Kdo přišel":"Kdo přijde"}<select name="worker" ${over?"required":""}><option value="">${over?"Vyber brigádníka":"Zatím nikdo, nabídnout jako volnou"}</option>
+      ${people.map(person=>`<option value="${person.id}">${escapeText(person.name||person.email)}</option>`).join("")}</select></label>
+    <label>Od<input type="time" name="start" value="08:00" required></label><label>Do<input type="time" name="end" value="13:00" required></label>${dutyField()}
+    <button class="primary">Přidat směnu</button></form>
+    <p class="hint">${over?"Směna se zapíše i s docházkou. Pak ji ještě schval."
+      :"Volnou směnu uvidí brigádníci bez činnosti a přijde jim o ní e-mail. Když vybereš člověka, směna platí hned a dáme mu vědět."}</p>`;
+}
 function daySettings(c) {
   if(locked()||onlyLooks()) return "";
   return `<h3>Nastavení dne</h3>
-    ${c.closedDay?"":fold("open-"+selectedDay,"plus","Přidat volnou směnu",timeForm("shift","Přidat volnou směnu")+'<p class="hint">Brigádník uvidí jen den a čas. Činnost se dozví až s potvrzením.</p>')}
+    ${c.closedDay?"":fold("open-"+selectedDay,"plus","Přidat směnu",newShiftForm())}
     ${c.closedDay?"":fold("capacity-"+selectedDay,"people",`Kapacita dne${c.custom?" · upravená":""}`,`<form data-action="dayCapacity">${capHeader}${capacityFields("Tento den",c.pair)}
       <div class="actions"><button class="primary">Uložit jen pro tento den</button>${c.custom?button("resetCapacity","","Vrátit týdenní plán"):""}</div></form>`)}
     ${button("toggleDayClosed","",icon("lock")+(c.closedDay?"Znovu otevřít den":"Zavřít den pro nové směny"),"fold-action")}`;
@@ -442,7 +455,7 @@ function reportTable(rows) {
 function closingPanel() {
   const report=state.reports?.[month];
   if(!report) return "";
-  const {rows,issues}=report, closed=locked();
+  const {rows,issues}=report, closed=locked(), lastDay=monthDays(month).days.at(-1), early=pragueTime().day<lastDay;
   const kinds=new Map();
   for(const {id,issue} of issues) {
     const shift=state.shifts.find(s=>s.id===id);
@@ -453,14 +466,14 @@ function closingPanel() {
   const step=(number,done,title,body)=>`<li class="${done?"done":""}"><b>${done?icon("check"):number}</b><div><h3>${title}</h3>${body}</div></li>`;
   return `<section class="panel"><div class="split"><h2>Uzávěrka měsíce</h2>${closed?status("ok","lock","Uzavřeno · revize "+(state.closed[month].version||1)):'<span class="quiet">Otevřeno</span>'}</div>
     <ol class="steps">
-    ${step(1,!issues.length,"Docházka a žádosti",issues.length?`<p>Před uzavřením zbývá vyřešit <strong>${issues.length}</strong></p>
+    ${step(1,!issues.length&&!early,"Docházka a žádosti",issues.length?`<p>Před uzavřením zbývá vyřešit <strong>${issues.length}</strong></p>
       ${[...kinds].map(([kind,shifts])=>fold("issue-"+month+kind,kind==="Směna ještě neproběhla"?"calendar":kind==="Čeká na schválení"?"waiting":"alert",kind+count(shifts.length),shifts.sort(compare).map(issueLine).join(""))).join("")}`
-      :"<p>Všechno je vyřešené.</p>")}
+      :`<p>${early?"Zatím není co řešit.":"Všechno je vyřešené."}</p>`)}
     ${step(2,false,"Výkaz pro účetní",`<p class="hint">${closed?"Konečný":"Zatím předběžný"} výkaz. V Excelu jsou jen jména a schválené hodiny.</p>
       ${button("exportHours","",icon("download")+"Stáhnout Excel pro účetní","primary")}`)}
     ${step(3,closed,"Uzavření měsíce",closed?`<p>Směny, docházka i výkaz jsou zamčené.</p>
       ${fold("reopen-"+month,"lock","Znovu otevřít měsíc",'<form class="fields" data-action="reopenMonth"><label class="whole">Důvod opětovného otevření<input name="reason" maxlength="250" required></label><button>Znovu otevřít měsíc</button></form>')}`
-      :`<p class="hint">Směny, dostupnost a docházka se tím uzamknou.</p><button type="button" data-action="closeMonth" ${issues.length?"disabled":'class="primary"'}>${icon("lock")}Uzavřít měsíc</button>`)}
+      :`<p class="hint">Směny, dostupnost a docházka se tím uzamknou.${early?` Půjde to od ${shortDate(lastDay)}`:""}</p><button type="button" data-action="closeMonth" ${early||issues.length?"disabled":'class="primary"'}>${icon("lock")}Uzavřít měsíc</button>`)}
     </ol>
     ${fold("report-"+month,"people",`Zobrazit výkaz${count(plural(rows.length,"člověk","lidé","lidí")+" · "+hours(rows.reduce((n,r)=>n+r.approved,0))+" schváleno")}`,reportTable(rows))}
     ${log.length?fold("log-"+month,"history","Historie uzávěrky",log.map(entry=>`<p>${requestTime(entry.at)} · ${entry.action==="closeMonth"?"Uzavřeno":"Otevřeno · "+escapeText(entry.reason)}</p>`).join("")):""}</section>`;

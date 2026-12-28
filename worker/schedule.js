@@ -1,7 +1,7 @@
 const workerActions = ["setNotice","availability","editAvailability","withdraw","requestOffer","withdrawOffer","accept","absence","actual","clearActual"];
 const managerActions = ["setNotice",...teamActions,"approveRegistration","rejectRegistration","rotateInvite","closeMonth","reopenMonth","exportHours",
   "grantCancellation","denyCancellation","weekCapacity","dayCapacity","resetCapacity","setDayClosed","approveHours","reopenHours","replace",
-  "approve","shift","setDuty","reschedule","remove","cancelShift","resendCancellation","noShow","actual","clearActual"];
+  "approve","shift","assign","setDuty","reschedule","remove","cancelShift","resendCancellation","noShow","actual","clearActual"];
 
 const stale = () => reply({error:"Tenhle záznam se mezitím změnil. Zkontroluj aktuální údaje a zkus to znovu."},409);
 const invalid = (error) => reply({error},400);
@@ -91,6 +91,25 @@ function handle(env, plan, actor, data, revision, changedAt) {
     return reply({error:"Uzavřený měsíc nelze měnit. Nejdřív ho musí vedoucí otevřít."},423);
   }
   return result;
+}
+
+// Tells workers about free shifts. One message covers everything offered since the last one and waits until the manager
+// adds nothing for a while. The server calls it every minute.
+async function announceOffers(env, quiet=600) {
+  const found = transaction(env.DB,"IMMEDIATE",() => {
+    const news = newOffers(env.DB);
+    if (!news || news.latest > nowSeconds()-quiet) return;
+    markOffersAnnounced(env.DB,news.latest);
+    const {plan} = loadPlan(env.DB);
+    return {plan,shifts:plan.shifts.filter(shift => shift.status === "open" && shift.offeredAt > news.previous)};
+  });
+  if (!found) return;
+  const {plan,shifts} = found;
+  for (const person of plan.members) {
+    if (!person.name || !activeWorker(plan,person.id)) continue;
+    const suitable = shifts.filter(shift => !offerRequestProblem(plan,shift,{id:person.id}));
+    if (suitable.length) await freeShiftsMail(env,plan,person,suitable);
+  }
 }
 
 // Everybody decides only about their own e-mails.
@@ -188,6 +207,8 @@ function apply(env, plan, actor, data) {
   if (action === "cancelShift") return {notify:() => cancellationMail(env,plan,plan.outcomes.at(-1))};
   if (action === "absence") return {notify:revision => absenceMail(env,plan,shift,plan.requests.at(-1),revision)};
   if (action === "replace") return {notify:revision => confirmationMail(env,plan,[shift],"replacement/"+revision+"/")};
+  // Whoever was at work today knows about it, a shift which is still ahead is news.
+  if (action === "assign") return shiftEnded(plan.shifts.at(-1)) ? {} : {notify:() => assignmentMail(env,plan,plan.shifts.at(-1))};
   if (action === "shift" && id) return {notify:() => confirmationMail(env,plan,[plan.shifts.at(-1)])};
   return {};
 }

@@ -62,13 +62,13 @@ const recordTables = {
       id:s.id, ...slotRow(s), status:s.status, worker:s.worker, absent:s.absent, duty:s.duty || "packing", note:s.note,
       pending:s.pending, denied:Number(Boolean(s.denied)), confirmed_at:s.confirmedAt,
       reported_start:s.reported?.start, reported_end:s.reported?.end, actual_start:s.actual?.start, actual_end:s.actual?.end,
-      actual_reason:s.actualReason, approved_at:s.approved ? s.approvedAt : null
+      actual_reason:s.actualReason, approved_at:s.approved ? s.approvedAt : null, offered_at:s.offeredAt
     }),
     fromRow:r => compact({
       id:r.id, ...slotFrom(r), status:r.status, worker:r.worker, absent:r.absent, duty:r.duty, note:r.note,
       pending:r.pending, denied:r.denied ? true : null, confirmedAt:r.confirmed_at,
       reported:span(r.reported_start, r.reported_end), actual:span(r.actual_start, r.actual_end), actualReason:r.actual_reason,
-      approved:r.approved_at === null ? null : true, approvedAt:r.approved_at
+      approved:r.approved_at === null ? null : true, approvedAt:r.approved_at, offeredAt:r.offered_at
     }),
     children:{
       field:"changes", table:"shift_changes", parent:"shift_id", order:"position",
@@ -131,6 +131,14 @@ function loadPlan(db) {
   changedAt.set(weekRecord, Number(getSetting(db, "week_revision") ?? 0));
   return {plan, revision:Number(getSetting(db, "revision")), changedAt};
 }
+
+// Free shifts which nobody was told about yet. The mark is a time, so the shifts themselves do not change.
+function newOffers(db) {
+  const previous = Number(getSetting(db, "offers_announced") ?? 0);
+  const {latest} = db.prepare("SELECT MAX(offered_at) AS latest FROM shifts WHERE status='open' AND offered_at>?").get(previous);
+  return latest === null ? null : {previous, latest};
+}
+const markOffersAnnounced = (db, time) => setSetting(db, "offers_announced", time);
 
 // Take it before the rules change the plan, savePlan() compares against it.
 function snapshot(plan) {

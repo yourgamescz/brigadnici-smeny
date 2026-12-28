@@ -90,7 +90,8 @@ function announce(data,result) {
     archive:"Přesunuto do archivu.",
     restore:"Obnoveno z archivu.",
     deleteMember:"Smazáno.",
-    shift:data.id?"Směna potvrzena."+mail:"Volná směna přidána.",
+    shift:data.id?"Směna potvrzena."+mail:"Volná směna přidána. Brigádníkům o ní za chvíli přijde e-mail.",
+    assign:result.notification?"Směna přidána."+mail:"Směna je zapsaná i s docházkou. Ještě ji schval.",
     reschedule:"Termín směny změněn."+mail,
     cancelShift:"Směna zrušena."+mail,
     setNotice:data.on?"Zapnuto. Tenhle e-mail ti bude chodit.":"Vypnuto. Tenhle e-mail ti už nepřijde.",
@@ -216,6 +217,11 @@ async function sync(data,{applyRemote=false}={}) {
       if(initial) {
         message("");
         const gap=query.get("vypadek");
+        if(query.has("volne") && workerView) {
+          const offers=view.querySelector("#offers");
+          if(offers) offers.scrollIntoView({block:"start"});
+          else message("Volné směny už jsou obsazené.");
+        }
         if(gap && !workerView) {
           if(result.shifts.some(s=>s.id===gap && (s.status==="open" || s.pending))) focusGap(gap);
           else message("Žádost už není otevřená.");
@@ -530,6 +536,11 @@ view.addEventListener("submit",async event=>{
     const slot=state.availability.find(a=>a.id===id);
     if(slot && overLimit({...slot,duty:values.duty}) &&
        !await ask("Potvrdit nad kapacitu?","Touhle směnou překročíš kapacitu dne.","Přesto potvrdit")) return;
+  }
+  if(action==="shift" && !id && values.worker) {
+    const day=selectedDay, [start,end]=[values.start,values.end].map(time=>Number(time.slice(0,2))*60+Number(time.slice(3)));
+    if(overLimit({...values,day,start,end}) && !await ask("Přidat nad kapacitu?","Touhle směnou překročíš kapacitu dne.","Přesto přidat")) return;
+    return save({action:"assign",...values,day});
   }
   if(values.role==="manager" && !state.members.some(person=>person.id===id&&isManager(person)) &&
      !await ask("Dát roli Vedoucí?",values.email+" uvidí celý rozpis včetně e-mailů a sazeb a bude ho moct měnit.","Dát roli Vedoucí")) return;

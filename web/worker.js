@@ -6,9 +6,9 @@ const workerShiftStates={
   recorded:["wait","waiting","Ke schválení"],
   approved:["ok","check","Schváleno"],
   canceled:["bad","cross","Zrušil vedoucí"],
-  selfCanceled:["bad","cross","Zrušeno na tvoji žádost"],
+  selfCanceled:["bad","cross","Na tvoji žádost"],
   noShow:["bad","cross","Nedorazil"],
-  offerClosed:["bad","cross","Obsadil ji někdo jiný"]
+  offerClosed:["bad","cross","Už je obsazená"]
 };
 const workerStatus = key => status(...workerShiftStates[key]);
 // A free shift has no duty here, the manager decides it with the confirmation.
@@ -85,7 +85,7 @@ function waitingLines() {
 }
 
 const outcomeStatus = row => row.kind==="noShow"?"noShow":row.kind==="workerCanceled"?"selfCanceled":"canceled";
-const outcomeLine = (row,index) => line({id:"end-"+row.day+index,day:row.day,title:range(row),text:lasts(row),side:workerStatus(outcomeStatus(row)),
+const outcomeLine = (row,index) => line({id:"end-"+row.day+index,day:row.day,title:unbroken(range(row)),text:lasts(row),side:workerStatus(outcomeStatus(row)),
   body:row.reason?`<p><small>Důvod</small>${escapeText(row.reason)}</p>`:""});
 
 const missingAttendance = () => ownShifts().filter(s=>shiftOver(s) && !s.actual && !s.pending && !locked(s.day));
@@ -95,11 +95,11 @@ function myShifts() {
   const waiting = waitingLines();
   const ended = [
     ...(state.ownOutcomes||[]).filter(row=>row.day>=today).sort(compare).map(outcomeLine),
-    ...(state.offerRequests||[]).filter(r=>r.status==="closed" && r.day>=today).map(r=>line({id:r.id,day:r.day,title:range(r),text:work(r),side:workerStatus("offerClosed")}))
+    ...(state.offerRequests||[]).filter(r=>r.status==="closed" && r.day>=today).map(r=>line({id:r.id,day:r.day,title:unbroken(range(r)),text:work(r),side:workerStatus("offerClosed")}))
   ];
   return `<h1>Moje směny</h1>${duo([
     section(icon("alert")+"Zapiš docházku",missingAttendance().map((s,index)=>line({id:s.id,day:s.day,title:range(s),text:work(s),open:!index,body:attendanceForm(s)+absenceForm(s)})),{style:"urgent",waiting:true}),
-    next?nextShiftPanel(next):emptyState(ownShifts().length?"Další potvrzenou směnu zatím nemáš":"Zatím nemáš potvrzenou směnu",
+    next?nextShiftPanel(next)+freeShifts():freeShifts()+emptyState(ownShifts().length?"Další potvrzenou směnu zatím nemáš":"Zatím nemáš potvrzenou směnu",
       waiting.length?`Žádosti čekají na vedoucího. Jakmile je potvrdí, ${state.muted?.includes("confirmation")?"objeví se tady":"přijde ti e-mail"}.`:"Vyber dny, kdy můžeš přijít. Vedoucí ti je potvrdí.",
       `<button type="button" class="primary" data-tab="pridat">${icon("add")}Přidat směny</button>`)
   ],[
@@ -137,6 +137,7 @@ function problem(entry) {
 }
 
 const openOffers = () => state.shifts.filter(s=>s.status==="open" && s.canRequest).sort(compare);
+const freeShifts = () => section("Volné směny",openOffers().map(offerLine),{key:"offers",id:"offers"});
 const offerLine = shift => line({day:shift.day,title:range(shift),text:work(shift),side:button("requestOffer",shift.id,icon("plus")+"Požádat")});
 
 // What the calendar shows about a day. The first thing that applies wins.
@@ -200,7 +201,7 @@ function addShifts() {
   return `<h1>Přidat směny</h1>
     ${duo([`<section class="panel">${monthSwitch(months,month,"month")}
       <p class="hint">${locked()?"Měsíc je uzavřený.":months.includes(month)?"Klepni na dny, kdy můžeš přijít.":"Na tenhle měsíc se teď přihlásit nejde."}</p>
-      ${workerCalendar()}</section>`],[dayDetail(),section("Volné směny",openOffers().map(offerLine))],"wide-left")}
+      ${workerCalendar()}</section>`],[dayDetail(),freeShifts()],"wide-left")}
     ${days.length?`<section class="selection"><div><strong role="status">Vybráno: ${plural(days.length,"den","dny","dnů")}</strong>
       <small>${days.slice(0,5).join(", ")}${days.length>5?" a další":""}</small></div>
       <button type="button" class="primary" data-tab="cas">${icon("clock")}Vybrat čas</button></section>`:""}`;
@@ -300,5 +301,5 @@ function workedHours() {
 function workerPage() {
   if(tab==="cas" && !draft.size) tab="pridat";
   const page = {smeny:myShifts,pridat:addShifts,cas:chooseTimes,hodiny:workedHours,profil:profilePage}[tab]();
-  return `${tabBar(tab==="cas"?"pridat":tab,missingAttendance().length,"Chybí docházka")}<div class="worker-page view-${tab}">${page}</div>`;
+  return `${tabBar(tab==="cas"?"pridat":tab,missingAttendance().length,"Chybí docházka",openOffers().length)}<div class="worker-page view-${tab}">${page}</div>`;
 }

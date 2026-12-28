@@ -40,6 +40,8 @@ const env = {
   },
 };
 
+setInterval(() => worker.tick(env), 60_000);
+
 // Cookie s předponou __Host- vyžaduje HTTPS, na localhostu proto používá jiný název.
 // Port je v názvu, protože cookies se mezi porty sdílejí.
 const localCookie = `dev-${port}-roster-trial=`;
