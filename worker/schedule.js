@@ -97,7 +97,8 @@ function register(env, plan, actor, data, revision) {
   if (plan.registrations.some(request => request.email === actor.applicant)) return waitingRoom(plan,actor,revision);
   const name = profileName(data.name);
   if (!validName(name)) return invalid("Vyplň jméno bez e-mailové adresy.");
-  const request = {id:crypto.randomUUID(),name,email:actor.applicant};
+  if (!validGroup(data.group)) return invalid("Vyber, jestli jsi holka, nebo kluk.");
+  const request = {id:crypto.randomUUID(),name,email:actor.applicant,group:data.group};
   plan.registrations.push(request);
   return {notify:() => notifyRegistration(env,{id:request.id,approved:false,to:managerEmails(plan),replyTo:managerEmails(plan)[0]})};
 }
@@ -121,9 +122,9 @@ function ownsRecord(plan, actor, {action,id}) {
 function decideRegistration(env, plan, actor, {action,id}) {
   const index = plan.registrations.findIndex(request => request.id === id);
   if (index < 0) return stale();
-  const [{name,email}] = plan.registrations.splice(index,1);
+  const [{name,email,group}] = plan.registrations.splice(index,1);
   if (action === "rejectRegistration") return {};
-  const error = manage(plan,{action:"addMember",name,email},actor);
+  const error = manage(plan,{action:"addMember",name,email,group:group||undefined},actor);
   return error ? invalid(error) : {notify:() => notifyRegistration(env,{id,approved:true,to:[email],replyTo:managerEmails(plan)[0]})};
 }
 

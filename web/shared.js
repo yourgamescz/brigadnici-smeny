@@ -19,6 +19,7 @@ function tabFrom(search) {
 let tab = tabFrom(location.search);
 // Somebody who only looks has the calendar of the managers without anything to change.
 const onlyLooks = () => state?.role === "viewer";
+const groupNames = {girls:"Holka", boys:"Kluk"};
 const roleNames = {worker:"Brigádník", viewer:"Manažer", manager:"Vedoucí"};
 
 const pad = (value) => String(value).padStart(2, "0");
@@ -189,6 +190,9 @@ function duo(left,right,style="") {
   return `<div class="duo ${columns.length>1?style:"single"}">${columns.map(part=>`<div>${part}</div>`).join("")}</div>`;
 }
 
+// The same choice is written in register.html.
+const groupChoice = () => `<fieldset class="choice"><legend>Jsem</legend>${Object.entries(groupNames)
+  .map(([group,label])=>`<label><input type="radio" name="group" value="${group}" required>${label}</label>`).join("")}</fieldset>`;
 const emptyState = (title,text,action="") => `<section class="panel empty-state"><img src="/gorila.webp" alt="" width="96" height="96"><h2>${title}</h2><p>${text}</p>${action}</section>`;
 
 function tabBar(active,badge,explained) {

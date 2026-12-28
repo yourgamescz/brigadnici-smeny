@@ -80,13 +80,13 @@ document.querySelector("#change-email").addEventListener("click", () => {
   showStep(false);
 });
 
-// The name was filled in before the code. If this fails, the roster page asks for it again.
-async function finishRegistration(name) {
+// The details were filled in before the code. If this fails, the roster page asks for them again.
+async function finishRegistration({ name, group }) {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const mine = await (await fetch("/api/mine", { signal: AbortSignal.timeout(12000) })).json();
       const action = mine.needsName ? "completeProfile" : mine.registration === "new" ? "register" : null;
-      if (action) await submit("/api/mine", { action, name, revision: mine.revision });
+      if (action) await submit("/api/mine", { action, name: name.value, group: group.value, revision: mine.revision });
       return;
     } catch (error) {
       if (error.status !== 409) return;
@@ -100,7 +100,7 @@ verifyForm.addEventListener("submit", async (event) => {
   message("");
   try {
     await submit("/api/trial/verify", { challenge, code: verifyForm.elements.code.value });
-    if (invite) await finishRegistration(requestForm.elements.name.value);
+    if (invite) await finishRegistration(requestForm.elements);
     const next=new URLSearchParams({pohled:invite||query.get("pohled")==="brigadnik"?"brigadnik":"vedouci"});
     for(const key of ["den","vypadek","test"]) if(query.has(key)) next.set(key,query.get(key));
     location.assign("/?"+next);

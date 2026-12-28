@@ -46,8 +46,8 @@ const recordTables = {
   },
   registrations:{
     table:"registrations",
-    toRow:({id, name, email}) => ({id, name, email}),
-    fromRow:({id, name, email}) => ({id, name, email})
+    toRow:({id, name, email, group}) => ({id, name, email, team:group}),
+    fromRow:({id, name, email, team}) => ({id, name, email, group:team})
   },
   availability:{
     table:"availability",

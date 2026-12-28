@@ -80,6 +80,12 @@ button,input,textarea,select{min-height:44px;padding:8px 14px;border:1px solid t
 input,textarea,select{padding-inline:10px;border-color:var(--line);background-color:var(--page)}
 select{padding-right:26px;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(-45deg,transparent 50%,var(--muted) 50%);background-position:right 15px center,right 10px center;background-size:5px 5px;background-repeat:no-repeat;cursor:pointer}
 input[type=checkbox]{flex:none;width:22px;height:22px;min-height:0;margin:0;accent-color:var(--accent)}
+/* A choice of two, each looks like a field. */
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin:0 0 12px;padding:0;border:0;font-size:.875rem;color:var(--muted)}
+.choice legend{padding:0 0 4px}
+.choice label{display:flex;align-items:center;gap:10px;min-height:44px;margin:0!important;padding:0 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--page);font-size:1rem;color:var(--text);cursor:pointer}
+.choice label:has(:checked){border-color:var(--accent)}
+.choice input{flex:none;width:20px;height:20px;min-height:0;margin:0;accent-color:var(--accent)}
 button{font-weight:600;transition:background-color .15s,color .15s}
 button,summary{cursor:pointer}
 button:hover{background:var(--hover)}
@@ -91,7 +97,7 @@ button:hover{background:var(--hover)}
 .plain:hover{color:var(--text)}
 .plain.bad{color:var(--red)}
 button:disabled,button:disabled:hover{border-color:transparent;background:var(--raised);color:var(--faint);cursor:not-allowed}
-input:disabled{opacity:.5}
+:is(input,select):disabled{opacity:.5}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 label{display:block;font-size:.875rem;color:var(--muted)}
 label :is(input,select,textarea){display:block;width:100%;min-width:0;margin-top:4px;font-size:1rem}
@@ -124,7 +130,7 @@ i.free{color:rgb(255 255 255/.17)}
 i.over{color:var(--text)}
 /* What the person does, the name and a mark of the group. In a legend the mark comes first. */
 .name,.group{position:relative;display:inline-flex;align-items:baseline}
-.name:not(.nobody)>:last-child::after,.day-people .name::after,.group::before{content:"";flex:none;width:5px;height:.75em;background:var(--group,var(--faint));transform:skewX(-22deg)}
+.name:not(.nobody)>:last-child::after,.day-people .name::after,.group::before{content:"";flex:none;width:5px;height:.75em;background:var(--group);transform:skewX(-22deg)}
 .group::before{margin-right:7px}
 /* The mark follows the last word, also when a long name takes two lines. */
 .name:not(.nobody)>:last-child{padding-right:13px}

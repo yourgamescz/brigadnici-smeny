@@ -20,11 +20,12 @@
       <ol class="stages" aria-label="Postup registrace"><li aria-current="step">Údaje</li><li>Kód z e-mailu</li><li>Schválení</li></ol>
       <p id="signed-in" hidden>V tomhle prohlížeči je přihlášený účet <strong></strong>. <a href="/">Pokračovat do rozpisu</a></p>
       <form id="request-code">
-        <p>Vyplň jméno a e-mail. Na e-mail ti pošleme ověřovací kód a registraci pak schválí vedoucí.</p>
+        <p>Vyplň údaje. Na e-mail ti pošleme ověřovací kód a registraci pak schválí vedoucí.</p>
         <label>Jméno a příjmení<input name="name" autocomplete="name" maxlength="80" required></label>
+        <fieldset class="choice"><legend>Jsem</legend><label><input type="radio" name="group" value="girls" required>Holka</label><label><input type="radio" name="group" value="boys" required>Kluk</label></fieldset>
         <label>E-mail<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
         <button class="primary">Pokračovat</button>
-        <p class="hint">Jméno a e-mail uvidí vedoucí. Kolegové na směně uvidí jen jméno.</p>
+        <p class="hint">Údaje uvidí vedoucí. Kolegové na směně uvidí jen jméno.</p>
         <a href="/prihlaseni?pohled=brigadnik">Už registraci mám, chci se přihlásit</a>
       </form>
       <form id="verify-code" hidden>

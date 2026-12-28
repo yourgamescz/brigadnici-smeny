@@ -395,6 +395,8 @@ await write(desktop,"addMember",profile(1));
 await write(desktop,"addMember",profile(2));
 await write(desktop,"addMember",profile(2),400);
 await write(desktop,"addMember",{...profile(3),email:boss},400);
+// Everybody is either a girl or a boy.
+for(const group of ["","x"]) await write(desktop,"addMember",{...profile(3),group},400);
 assert.equal((await staff(1,undefined)).status,401);
 const [a,b]=workers(await read(desktop));
 await write(desktop,"editMember",{...profile(2),id:b.id,name:"Test 02"});
@@ -694,9 +696,10 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  const fresh=await mine(8,applicant);
  assert.equal(fresh.registration,"new");
  assert.deepEqual(Object.keys(fresh).sort(),["registration","revision"]);
- const registration={action:"register",name:profile(8).name};
+ const registration={action:"register",name:profile(8).name,group:"girls"};
  await act(8,applicant,{...registration,email:profile(2).email},403);
  await act(8,applicant,{...registration,name:" "},400);
+ for(const group of [undefined,"","x"]) await act(8,applicant,{...registration,group},400);
  const waiting=await act(8,applicant,registration);
  assert.equal(waiting.registration,"pending");
  assert.equal(waiting.notification,"sent");
@@ -738,7 +741,10 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  await write(desktop,"approveRegistration",{id:current.id},409);
  assert.equal(notices.length,3);
  assert.equal(accepted.registrations.length,0);
- assert.equal(accepted.members.filter(p=>p.email===email).length,1);
+ // What the newcomer chose is known from the first shift and cannot be cleared.
+ assert.equal(queue.registrations[0].group,"girls");
+ assert.deepEqual(accepted.members.filter(p=>p.email===email).map(p=>p.group),["girls"]);
+ await write(desktop,"editMember",{id:accepted.members.find(p=>p.email===email).id,name:registration.name,email,group:""},400);
  // The approved applicant continues in the same session.
  const active=await mine(8,applicant);
  // An approved person who opens the registration link again just signs in and keeps the approved name.
@@ -763,7 +769,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  await write(desktop,"archive",{id:archivedId});
  const another=await staffLogin(9,{invite,name:profile(9).name});
  globalThis.fetch=async()=>{throw Error("offline")};
- const stored=await act(9,another,{action:"register",name:profile(9).name});
+ const stored=await act(9,another,{action:"register",name:profile(9).name,group:"boys"});
  assert.equal(stored.notification,"failed");
  const saved=(await read(desktop)).registrations[0];
  globalThis.fetch=async()=>({ok:false});
@@ -1081,7 +1087,7 @@ env.STAFF_LOGIN_ENABLED="yes";
   const [preview,approved,noted,open,waiting]=payload.shifts;
   assert.deepEqual([revision,firstDay,lastDay],[42,"2027-01-01","2027-12-31"]);
   assert.equal(plan.members.at(-1).id,account);
-  assert.deepEqual({...plan,members:workers(plan)},{...payload,capacity:{...payload.capacity,past:{}},
+  assert.deepEqual({...plan,members:workers(plan)},{...payload,capacity:{...payload.capacity,past:{}},registrations:payload.registrations.map(r=>({...r,group:""})),
     members:[{...payload.members[0],role:"worker"},{...payload.members[1],role:"worker",group:"",hourlyRate:null,rateHistory:[]}],
     availability:[{...payload.availability[0],worker:"preview"},payload.availability[1]],
     shifts:[{...preview,worker:"preview",duty:"packing",reported:preview.actual,changes:[]},approved,
@@ -1131,6 +1137,20 @@ env.STAFF_LOGIN_ENABLED="yes";
   for(const title of ["Žádosti o zrušení","Volné směny a náhrady","Směny k potvrzení","Žádosti o registraci","Docházka ke schválení","Chybí docházka"])
     assert.match(overview,new RegExp(`<h2>.*?${title}<span class="todo">1<`),title);
   assert.match(overview,/data-action="approveHours" data-id="recorded" aria-label="Schválit 5,17 h"/);
+  // Two requests of one person are one line, so the heading says how many people they come from.
+  assert.match(overview,/Směny k potvrzení<span class="todo">1<\/span><span class="count">od 1 člověka</);
+  // An older record without a girl or a boy asks for it, two buttons are enough to answer.
+  {
+    const sent=[], older={...state,members:state.members.map(p=>p.id==="b"?{...p,group:""}:p)};
+    const {view,tap}=await openPage("?pohled=vedouci",async(_,opts)=>{if(opts.body)sent.push(JSON.parse(opts.body));return {ok:true,status:200,json:async()=>older}});
+    assert.match(view.innerHTML,/title="Čeká na vyřízení">7<.*Doplň, kdo je holka a kdo kluk<span class="todo">1<.*data-id="b" data-group="girls".*Holka.*data-id="b" data-group="boys".*Kluk/s);
+    assert.doesNotMatch(view.innerHTML,/Bez zařazení/);
+    tap({id:"b",group:"boys"});
+    for(let i=0;i<5;i++) await new Promise(resolve=>setImmediate(resolve));
+    const {action,id,name,group}=sent[0];
+    assert.deepEqual({action,id,name,group},{action:"editMember",id:"b",name:"B "+bad,group:"boys"});
+    assert.doesNotMatch(overview,/kdo kluk/);
+  }
   const quiet={...state,registrations:[],availability:[],shifts:[],requests:[]};
   assert.match((await openPage("?pohled=vedouci",quiet)).view.innerHTML,/Všechno je vyřízené/);
 
@@ -1289,7 +1309,7 @@ env.STAFF_LOGIN_ENABLED="yes";
   const eva=await signIn({email,invite,name});
   assert.deepEqual(await who(eva),{name:"",email,role:"applicant"});
   const {revision}=await (await ask("/api/mine",undefined,eva)).json();
-  assert.equal((await ask("/api/mine",{action:"register",name,revision},eva)).status,200);
+  assert.equal((await ask("/api/mine",{action:"register",name,group:"girls",revision},eva)).status,200);
   assert.deepEqual(await who(eva),{name,email,role:"applicant"});
   const {registrations}=await (await ask("/api/schedule",undefined,manager)).json();
   const {members}=await manage({action:"approveRegistration",id:registrations[0].id},manager);
@@ -1317,6 +1337,7 @@ env.STAFF_LOGIN_ENABLED="yes";
   for(const path of ["/","/prihlaseni","/registrace/"+invite,"/registrace/neplatny"]) {
     const page=await (await ask(path)).text();
     assert.match(page,/id="account-button"/);
+    assert.equal((page.match(/type="radio" name="group" value="(girls|boys)" required/g)||[]).length,path.endsWith(invite)?2:0);
     assert.match(page,/<script data-cfasync="false" defer src="\/account.js">/);
     assert.ok(!page.includes("<!--"+"header"));
   }

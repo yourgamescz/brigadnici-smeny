@@ -28,8 +28,8 @@ function drawTrial(result) {
       <p><a href="?test=1&pohled=vedouci">Přejít ke schválení</a></p>`;
   } else {
     content=`<h1>Registrace brigádníka</h1><p>E-mail je ověřený. Obě upozornění přijdou do tvé schránky.</p>
-      <form data-action="register"><label>Jméno a příjmení<input readonly value="Soukromý test"></label>
-      <p class="hint">Ve zkoušce se jméno nevyplňuje.</p><button class="primary">Odeslat žádost</button></form>`;
+      <form data-action="register"><label>Jméno a příjmení<input readonly value="Soukromý test"></label>${groupChoice()}
+      <p class="hint">Ve zkoušce se jméno nevyplňuje a nic se neuloží.</p><button class="primary">Odeslat žádost</button></form>`;
   }
   view.innerHTML=welcome(`<p class="quiet">Zkouška · ${manager?"Vedoucí":"Brigádník"}</p>${content}
     ${manager && (approved||pending)?`<p>${button("resetTrial","","Vynulovat zkoušku")}</p>`:""}
@@ -163,8 +163,8 @@ async function sync(data,{applyRemote=false}={}) {
         view.innerHTML=waiting
           ? welcome(`<h1>Žádost odeslána</h1><ol class="stages" aria-label="Postup registrace"><li>Údaje</li><li>Kód z e-mailu</li><li aria-current="step" class="wait">Schválení</li></ol><p>Čekáš na schválení vedoucím. Rozpis se ti pak otevře na téhle stránce a přijde ti i e-mail.</p>`)
           : welcome(`<h1>Registrace brigádníka</h1>
-             <p>${state?.registration==="pending"?"Vedoucí žádost zamítl. ":""}E-mail už máš ověřený. Tvoje jméno a e-mail uvidí vedoucí. Rozpis se zpřístupní po schválení.</p>
-             <form data-action="register"><label>Jméno a příjmení<input name="name" autocomplete="name" maxlength="80" required></label>
+             <p>${state?.registration==="pending"?"Vedoucí žádost zamítl. ":""}E-mail už máš ověřený. Tvoje údaje uvidí vedoucí. Rozpis se zpřístupní po schválení.</p>
+             <form data-action="register"><label>Jméno a příjmení<input name="name" autocomplete="name" maxlength="80" required></label>${groupChoice()}
              <button class="primary">Odeslat žádost</button></form>`);
       }
       if(result.notification==="failed") message("Žádost je uložená. Odeslání e-mailu vedoucímu se nepodařilo ověřit.",true);
@@ -278,6 +278,8 @@ function updateTime({target}) {
     return;
   }
   const row=target.closest(".period");
+  // Only the people who work on shifts are divided into girls and boys.
+  if(target.name==="role" && target.form.elements.group) target.form.elements.group.disabled=target.value!=="worker";
   if(target.name==="hourlyRate") target.form.elements.rateFrom.required=Number(target.value)!==Number(target.defaultValue);
   if(!row) {dirty=true;return;}
   Object.assign(draft.get(row.dataset.date),{[target.name]:target.value,own:true});
@@ -398,6 +400,10 @@ function applyToSelected(form) {
   }
   draw();
 }
+function setGroup(id,group) {
+  const {name,email}=memberOf(id);
+  save({action:"editMember",id,name,email,group});
+}
 function copyInvite() {
   const input=view.querySelector("#invite-link");
   navigator.clipboard.writeText(input.value).then(
@@ -462,6 +468,7 @@ view.addEventListener("click",event=>{
     refocus('[data-action="toggleDraftDay"]');
   } else if(event.detail>1) return; // The second half of a double click would hit whatever moved under the cursor.
   else if(b.dataset.cover) assign(b.dataset.cover,b.dataset.slot);
+  else if(b.dataset.group) setGroup(id,b.dataset.group);
   else if(action) run(action,id);
 });
 async function save(data) {
@@ -480,7 +487,7 @@ view.addEventListener("submit",async event=>{
   const f=event.target;
   const {action,id}=f.dataset;
   if(action==="register" && state.trial) return save({action});
-  if(action==="completeProfile" || action==="register") return save({action,name:f.elements.namedItem("name").value.trim()});
+  if(action==="completeProfile" || action==="register") return save({action,...Object.fromEntries(new FormData(f))});
   if(action==="reopenMonth") {
     const reason=f.elements.reason.value.trim();
     return reason ? save({action,month,reason}) : message("Vyplň důvod otevření měsíce.",true);
