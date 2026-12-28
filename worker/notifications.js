@@ -40,11 +40,17 @@ const managersOf = plan => plan.members.filter(person => person.active && person
 // "off" says that nobody gets the message because they do not want it, which is not a failure.
 function addressed(plan, people, notice) {
   const wanting = people.filter(person => !person.muted.includes(notice));
-  return {to:wanting.map(person => person.email), off:people.length > 0 && !wanting.length, replyTo:managersOf(plan)[0]?.email};
+  return {to:wanting.map(person => person.email), off:people.length > 0 && !wanting.length, replyTo:managersOf(plan)[0]?.email,
+    optional:notice && (optionalNotices.manager.includes(notice) ? "vedouci" : "brigadnik")};
 }
 const toManagers = (plan, notice) => addressed(plan, managersOf(plan), notice);
 const toWorker = (env, plan, worker, notice) =>
   addressed(plan, env.STAFF_LOGIN_ENABLED === "yes" ? plan.members.filter(person => person.id === worker) : [], notice);
+
+// What a message says about a shift. Workers must not see the duty of a free one, so it is added only where it belongs.
+const slotOf = ({day,start,end}) => ({day,start,end});
+const shiftOf = shift => ({...slotOf(shift), duty:dutyNames[shift.duty] ? shift.duty : "packing"});
+const shiftCount = count => countLabel(count, ["směna", "směny", "směn"]);
 
 function availabilityMail(env, plan, items) {
   const first = items[0];
@@ -54,8 +60,7 @@ function availabilityMail(env, plan, items) {
   const label = items.length === 1 ? noticeSlot(first) : countLabel(items.length, ["den", "dny", "dní"]);
   return sendNotice(env, toManagers(plan, "availability"), "schedule/" + first.id,
     "YourGames · Vedoucí · Nová žádost o směnu · " + label,
-    name + " žádá o směnu.\n\n" + items.map(noticeSlot).join("\n") +
-    "\n\nZkontrolovat žádost\n" + link);
+    {title:"Nová žádost o směnu", lead:name + " žádá o směnu.", shifts:items.map(slotOf), tone:"warn", action:["Zkontrolovat žádost", link]});
 }
 
 function absenceMail(env, plan, shift, request, revision) {
@@ -66,7 +71,8 @@ function absenceMail(env, plan, shift, request, revision) {
   const title = (request.urgent ? "Urgentní · " : "") + "Žádost o zrušení směny";
   return sendNotice(env, toManagers(plan, "absence"), "absence/" + shift.id + "/" + revision,
     "YourGames · " + title + " · " + noticeSlot(shift),
-    `Žádost čeká na tvoje rozhodnutí. Směna je stále obsazená.\nBrigádník: ${name}\nObsazenost dne: ${count}/${goal}\nDůvod: ${request.reason}\n\nOtevřít žádost a rozhodnout\n${link}`);
+    {title, lead:"Žádost čeká na tvoje rozhodnutí. Směna je stále obsazená.", shifts:[shiftOf(shift)], tone:"warn",
+      details:[["Brigádník", name], ["Obsazenost dne", count + "/" + goal], ["Důvod", request.reason]], action:["Otevřít žádost a rozhodnout", link]});
 }
 
 function offerMail(env, plan, request) {
@@ -75,17 +81,18 @@ function offerMail(env, plan, request) {
   const {name} = plan.members.find(person => person.id === request.worker);
   return sendNotice(env, toManagers(plan, "offer"), "offer/" + request.id,
     "YourGames · Vedoucí · Zájem o volnou směnu · " + noticeSlot(request),
-    `${name} má zájem o volnou směnu.\n\n${noticeSlot(request)}\n\nOtevřít směnu a rozhodnout\n${link}`);
+    {title:"Zájem o volnou směnu", lead:name + " má zájem o volnou směnu.", shifts:[slotOf(request)], tone:"warn", action:["Otevřít směnu a rozhodnout", link]});
 }
 
 function decisionMail(env, plan, request) {
   const link = applicationLink(env, {pohled:"brigadnik", den:request.day});
   if (!link) return "failed";
   const approved = request.status === "approved";
+  const title = "Zrušení směny " + (approved ? "schváleno" : "zamítnuto");
   return sendNotice(env, toWorker(env, plan, request.worker, "decision"), "decision/" + request.id,
-    `YourGames · Brigádník · Zrušení směny ${approved ? "schváleno" : "zamítnuto"} · ${noticeSlot(request)}`,
-    (approved ? "Vedoucí schválil zrušení směny. Už na ni nechoď." : "Vedoucí žádost o zrušení zamítl. Směna platí a máš na ni přijít.") +
-    "\n\n" + noticeSlot(request) + "\n\nOtevřít moje směny\n" + link);
+    "YourGames · Brigádník · " + title + " · " + noticeSlot(request),
+    {title, lead:approved ? "Vedoucí schválil zrušení směny. Už na ni nechoď." : "Vedoucí žádost o zrušení zamítl. Směna platí a máš na ni přijít.",
+      shifts:[{...slotOf(request), past:approved}], tone:approved ? "bad" : "ok", action:["Otevřít moje směny", link]});
 }
 
 function assignmentMail(env, plan, shift) {
@@ -93,29 +100,27 @@ function assignmentMail(env, plan, shift) {
   if (!link) return "failed";
   return sendNotice(env, toWorker(env, plan, shift.worker), "assigned/" + shift.id,
     "YourGames · Brigádník · Nová směna · " + noticeSlot(shift),
-    `Vedoucí ti zapsal směnu.\n\n${noticeSlot(shift)} · ${dutyNames[shift.duty] || dutyNames.packing}\n\n` +
-    `Jestli nemůžeš přijít, požádej v rozpisu o zrušení.\n\nOtevřít moje směny\n${link}`);
+    {title:"Nová směna", lead:"Vedoucí ti zapsal směnu.", shifts:[shiftOf(shift)], after:"Jestli nemůžeš přijít, požádej v rozpisu o zrušení.",
+      action:["Otevřít moje směny", link]});
 }
 
-const turnOffHint = "Tyhle e-maily si můžeš vypnout v rozpisu, klepni na svoje jméno a na Můj profil.";
 function openMonthMail(env, plan, person, month) {
   const link = applicationLink(env, {pohled:"brigadnik", cast:"pridat", den:month + "-01"});
   if (!link) return "failed";
-  const name = noticeMonth.format(new Date(month + "-01T12:00:00Z"));
-  return sendNotice(env, toWorker(env, plan, person.id, "month"), `month/${month}/${person.id}`,
-    "YourGames · Brigádník · Zadej si směny na " + name,
-    `Už si můžeš zadat směny na ${name}. Vyber dny, kdy můžeš přijít, a vedoucí ti je potvrdí.\n\nPřidat směny\n${link}\n\n${turnOffHint}`);
+  const title = "Zadej si směny na " + noticeMonth.format(new Date(month + "-01T12:00:00Z"));
+  return sendNotice(env, toWorker(env, plan, person.id, "month"), `month/${month}/${person.id}`, "YourGames · Brigádník · " + title,
+    {title, lead:"Otevřel se další měsíc. Vyber dny, kdy můžeš přijít, a vedoucí ti je potvrdí.", action:["Přidat směny", link]});
 }
+
 function freeShiftsMail(env, plan, person, shifts) {
   const sorted = [...shifts].sort((a, b) => a.day.localeCompare(b.day) || a.start - b.start), [first] = sorted;
   const link = applicationLink(env, {pohled:"brigadnik", volne:"1"});
   if (!link) return "failed";
-  const many = sorted.length > 1;
+  const many = sorted.length > 1, title = many ? "Volné směny" : "Volná směna";
   return sendNotice(env, toWorker(env, plan, person.id, "offers"), `offers/${first.id}/${first.offeredAt}/${person.id}`,
-    "YourGames · Brigádník · " + (many ? "Volné směny · " + countLabel(sorted.length, ["směna", "směny", "směn"]) : "Volná směna · " + noticeSlot(first)),
-    (many ? "Hledáme někoho na tyhle směny. Když můžeš přijít, požádej o ně v rozpisu." : "Hledáme někoho na tuhle směnu. Když můžeš přijít, požádej o ni v rozpisu.") +
-    "\n\n" + sorted.map(noticeSlot).join("\n") + "\n\nOtevřít volné směny\n" + link +
-    "\n\n" + turnOffHint);
+    "YourGames · Brigádník · " + title + " · " + (many ? shiftCount(sorted.length) : noticeSlot(first)),
+    {title, lead:many ? "Hledáme někoho na tyhle směny. Když můžeš přijít, požádej o ně v rozpisu." : "Hledáme někoho na tuhle směnu. Když můžeš přijít, požádej o ni v rozpisu.",
+      shifts:sorted.map(slotOf), action:["Otevřít volné směny", link]});
 }
 
 async function confirmationMail(env, plan, shifts, keyPrefix="schedule/") {
@@ -126,58 +131,53 @@ async function confirmationMail(env, plan, shifts, keyPrefix="schedule/") {
   }
   const results = [];
   for (const [worker, items] of byWorker) {
-    const first = items[0];
+    const first = items[0], many = items.length > 1;
     const link = applicationLink(env, {pohled:"brigadnik", den:first.day});
     if (!link) return "failed";
-    const plural = items.length > 1;
-    const label = plural ? countLabel(items.length, ["směna", "směny", "směn"]) : noticeSlot(first);
-    const title = plural ? "Potvrzené směny" : "Potvrzená směna";
-    const intro = plural ? "Vedoucí ti potvrdil tyto směny." : "Vedoucí ti potvrdil směnu.";
-    const rows = items.map(s => noticeSlot(s) + " · " + (dutyNames[s.duty] || dutyNames.packing));
+    const title = many ? "Potvrzené směny" : "Potvrzená směna";
     results.push(await sendNotice(env, toWorker(env, plan, worker, "confirmation"), keyPrefix + first.id,
-      "YourGames · Brigádník · " + title + " · " + label,
-      intro + "\n\n" + rows.join("\n") + "\n\nOtevřít moje směny\n" + link));
+      "YourGames · Brigádník · " + title + " · " + (many ? shiftCount(items.length) : noticeSlot(first)),
+      {title, lead:many ? "Vedoucí ti potvrdil tyto směny." : "Vedoucí ti potvrdil směnu.", shifts:items.map(shiftOf), action:["Otevřít moje směny", link]}));
   }
   return ["failed","sent","off"].find(status => results.includes(status));
 }
 
-function shiftDescription(shift) {
-  return shift.day + " · " + clockTime(shift.start) + "–" + clockTime(shift.end);
-}
-function rescheduleMail(env,plan,shift,revision) {
-  const {before,after}=shift.changes.at(-1);
-  const link=applicationLink(env,{pohled:"brigadnik",den:shift.day});
-  if(!link)return "failed";
-  return sendNotice(env,toWorker(env,plan,shift.worker),"reschedule/"+shift.id+"/"+revision,"YourGames · Změna směny",
-    "Původní směna: "+shiftDescription(before)+"\nNová směna: "+shiftDescription(after)+"\n\n"+link);
-}
-function cancellationMail(env,plan,record) {
-  const link=applicationLink(env,{pohled:"brigadnik",den:record.day});
-  if(!link)return "failed";
-  return sendNotice(env,toWorker(env,plan,record.worker),"manager-cancel/"+record.id,"YourGames · Směna zrušena",
-    "Vedoucí zrušil směnu "+shiftDescription(record)+".\nDůvod: "+record.reason+"\n\n"+link);
+function rescheduleMail(env, plan, shift, revision) {
+  const {before, after} = shift.changes.at(-1);
+  const link = applicationLink(env, {pohled:"brigadnik", den:shift.day});
+  if (!link) return "failed";
+  return sendNotice(env, toWorker(env, plan, shift.worker), "reschedule/" + shift.id + "/" + revision, "YourGames · Změna směny",
+    {title:"Změna směny", lead:"Vedoucí ti změnil termín směny.",
+      shifts:[{...slotOf(before), label:"Původní směna", past:true}, {...slotOf(after), label:"Nová směna"}], action:["Otevřít moje směny", link]});
 }
 
-function notifyRegistration(env,{id,approved,...people},trial=false) {
-  const params={pohled:approved?"brigadnik":"vedouci"};
-  if(trial)params.test="1";
-  const link=applicationLink(env,params);
-  if(!link)return "failed";
-  const subject=approved ? "YourGames · Registrace schválena" : "YourGames · Nová žádost o registraci";
-  const intro=trial && approved ? "Zkušební registrace je schválená. Otevři odkaz a zkontroluj výsledek." : approved
+function cancellationMail(env, plan, record) {
+  const link = applicationLink(env, {pohled:"brigadnik", den:record.day});
+  if (!link) return "failed";
+  return sendNotice(env, toWorker(env, plan, record.worker), "manager-cancel/" + record.id, "YourGames · Směna zrušena",
+    {title:"Směna zrušena", lead:"Vedoucí zrušil tvoji směnu. Už na ni nechoď.", shifts:[{...slotOf(record), past:true}], tone:"bad",
+      details:[["Důvod", record.reason]], action:["Otevřít moje směny", link]});
+}
+
+function notifyRegistration(env, {id,approved,...people}, trial=false) {
+  const link = applicationLink(env, {pohled:approved ? "brigadnik" : "vedouci", ...trial ? {test:"1"} : {}});
+  if (!link) return "failed";
+  const title = approved ? "Registrace schválena" : "Nová žádost o registraci";
+  const lead = trial && approved ? "Zkušební registrace je schválená. Otevři odkaz a zkontroluj výsledek." : approved
     ? "Vedoucí schválil tvoji registraci. Otevři rozpis a zadej, kdy můžeš na směnu."
     : "V rozpisu směn čeká nová žádost o registraci. Po přihlášení ji můžeš schválit nebo zamítnout.";
-  return sendNotice(env,people,"registration/"+(approved?"approved/":"requested/")+id,
-    trial?"[Test] "+subject:subject,(trial?"Soukromá zkouška bez změn v rozpisu.\n\n":"")+intro+"\n\n"+(approved?"Otevřít moje směny":"Otevřít žádosti o registraci")+"\n"+link);
+  return sendNotice(env, people, "registration/" + (approved ? "approved/" : "requested/") + id, (trial ? "[Test] " : "") + "YourGames · " + title,
+    {title, lead:(trial ? "Soukromá zkouška bez změn v rozpisu.\n\n" : "") + lead, action:[approved ? "Otevřít moje směny" : "Otevřít žádosti o registraci", link]});
 }
 
 // Sends one message to each address. A failure is only logged, the change itself is already stored.
-async function sendNotice(env,{to,replyTo,off},key,subject,text) {
+async function sendNotice(env,{to,replyTo,off,optional},key,subject,message) {
   if(off) return "off";
   const kind="e-mail se neodeslal · "+key.split("/")[0];
   if(!to.length) logError(kind,"chybí příjemce");
+  const bodies=messageBodies(env,{...message,profile:optional && applicationLink(env,{pohled:optional,cast:"profil"})});
   const results=await Promise.allSettled(to.map((address,index)=>
-    env.sendMail({to:address,replyTo,subject,text,key:index?key+"/"+index:key})));
+    env.sendMail({to:address,replyTo,subject,...bodies,key:index?key+"/"+index:key})));
   for(const {reason} of results.filter(result=>result.status==="rejected")) logError(kind,reason);
   return to.length && results.every(result=>result.status==="fulfilled") ? "sent" : "failed";
 }

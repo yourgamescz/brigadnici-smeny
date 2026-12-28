@@ -28,8 +28,16 @@ function address(value) {
   return { email, header: plain ? `${label} <${email}>` : email };
 }
 
-export function composeMessage({ from, to, replyTo, subject, text }) {
-  const sender = address(from);
+const bodyPart = (type, content) => [
+  `Content-Type: text/${type}; charset=utf-8`,
+  "Content-Transfer-Encoding: base64",
+  "",
+  ...base64(content.replace(/\r?\n/g, "\r\n")).match(/.{1,76}/g),
+];
+
+// Program příjemce si vybere poslední verzi, kterou umí. Proto je text první.
+export function composeMessage({ from, to, replyTo, subject, text, html }) {
+  const sender = address(from), boundary = randomUUID();
   return [
     "From: " + sender.header,
     "To: " + address(to).header,
@@ -39,10 +47,13 @@ export function composeMessage({ from, to, replyTo, subject, text }) {
     `Message-ID: <${randomUUID()}@${sender.email.split("@")[1]}>`,
     "Auto-Submitted: auto-generated",
     "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=utf-8",
-    "Content-Transfer-Encoding: base64",
-    "",
-    ...base64(text.replace(/\r?\n/g, "\r\n")).match(/.{1,76}/g),
+    ...(html ? [
+      `Content-Type: multipart/alternative;\r\n boundary="${boundary}"`,
+      "",
+      "--" + boundary, ...bodyPart("plain", text),
+      "--" + boundary, ...bodyPart("html", html),
+      `--${boundary}--`,
+    ] : bodyPart("plain", text)),
   ].join("\r\n");
 }
 
@@ -108,7 +119,7 @@ async function sendSmtp({ host, port, user, password, from, tlsOptions }, mail) 
     await server.command(`MAIL FROM:<${address(from).email}>`, [250], "odesílatele");
     await server.command(`RCPT TO:<${address(mail.to).email}>`, [250, 251], "příjemce");
     await server.command("DATA", [354]);
-    // Tělo je v base64 a hlavičky tečkou nezačínají, takže není co zdvojovat.
+    // Tělo je v base64 a hlavičky ani oddělovače tečkou nezačínají, takže není co zdvojovat.
     await server.command(message + "\r\n.", [250], "předání zprávy");
     socket.write("QUIT\r\n");
     socket.end();
@@ -121,12 +132,12 @@ async function sendSmtp({ host, port, user, password, from, tlsOptions }, mail) 
 }
 
 // Náhradní cesta přes HTTPS, když hosting blokuje porty pro SMTP.
-async function sendResend({ apiKey, from }, { to, replyTo, subject, text, key }) {
+async function sendResend({ apiKey, from }, { to, replyTo, subject, text, html, key }) {
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     signal: AbortSignal.timeout(timeLimit),
     headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", "Idempotency-Key": key },
-    body: JSON.stringify({ from, to: [to], reply_to: replyTo, subject, text }),
+    body: JSON.stringify({ from, to: [to], reply_to: replyTo, subject, text, html }),
   });
   if (!response.ok) throw new Error("Resend odpověděl " + response.status);
 }

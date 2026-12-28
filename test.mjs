@@ -18,8 +18,20 @@ const boss="trial@example.invalid", second="account@example.invalid", helperEmai
 addManager(db,{email:" Trial@example.invalid ",name:"Vedoucí"});
 const workers=plan=>plan.members.filter(person=>person.role==="worker" && person.email!==helperEmail);
 // Every test replaces fetch to catch the messages.
-async function sendMail({to,replyTo,subject,text,key}) {
-  const response=await globalThis.fetch("mail",{headers:{"Idempotency-Key":key},body:JSON.stringify({to:[to],reply_to:replyTo,subject,text})});
+// A failed message does not stop anything, so what is wrong with it is checked at the end.
+const wrongMails=[], looks=new Set();
+function checkMail({text,html}) {
+  // Both versions say the same and nothing written by people gets into the code of the page. The only picture is the logo.
+  assert.doesNotMatch(text+html,/undefined|\bnull\b|NaN|\[object/);
+  assert.doesNotMatch(html.replace('<img src="https://rozpis.example.invalid/ikona-192.png" alt=""',""),/<(img|script|b)\b/);
+  const plain=html.slice(html.indexOf("<table")).replace(/<!--.*?-->/gs,"").replace(/<a href="([^"]*)"/g,"$1 <a").replace(/<[^>]*>/g," ")
+    .replaceAll("&nbsp;"," ").replaceAll("&lt;","<").replaceAll("&gt;",">").replaceAll("&quot;",'"').replaceAll("&amp;","&");
+  for(const word of text.split(/\s+/)) assert.ok(word==="·"||plain.includes(word.replace(/[:.]$/,"")),word+" is missing in "+plain);
+  looks.add(html.match(/<title>(.*?)<\/title>/)[1]);
+}
+async function sendMail({to,replyTo,subject,text,html,key}) {
+  try { checkMail({text,html}); } catch(error) { wrongMails.push(error.message); }
+  const response=await globalThis.fetch("mail",{headers:{"Idempotency-Key":key},body:JSON.stringify({to:[to],reply_to:replyTo,subject,text,html})});
   if(!response.ok) throw new Error("Odesílatel odpověděl "+response.status);
 }
 const env={DB:db,STAFF_LOGIN_ENABLED:"yes",TEST_SKIP_AVAILABILITY_WINDOW:"yes",SESSION_SECRET:"example",APP_BASE_URL:"https://rozpis.example.invalid",sendMail};
@@ -1058,6 +1070,29 @@ env.STAFF_LOGIN_ENABLED="yes";
 }
 
 {
+  // What people write into an e-mail stays a text, whatever it looks like. An urgent request says so.
+  const outbound=[], real=fixtureNow;
+  globalThis.fetch=async(_,options)=>{outbound.push(JSON.parse(options.body));return {ok:true}};
+  fixtureNow=Date.parse("2027-01-13T10:00:00Z");
+  const shift=(await write(desktop,"assign",{day:"2027-01-14",start:"08:00",end:"10:00",duty:"labels",worker:b.id})).shifts.at(-1);
+  outbound.length=0;
+  await act(2,two,{action:"absence",id:shift.id,note:'<b>Nemoc</b> & "horečka"'});
+  const [{text,html}]=outbound;
+  assert.ok(text.includes('Důvod: <b>Nemoc</b> & "horečka"'));
+  assert.ok(html.includes("&lt;b&gt;Nemoc&lt;/b&gt; &amp; &quot;horečka&quot;"));
+  assert.match(html,/<title>Urgentní · Žádost o zrušení směny<.*čtvrtek 14. ledna 2027<.*08:00–10:00<.*Štítky<.*href="[^"]*pohled=vedouci&amp;den=2027-01-14&amp;vypadek=[^"]*".*Otevřít žádost a rozhodnout<.*cast=profil"[^>]*>Můj profil</s);
+  await write(desktop,"grantCancellation",{id:shift.id,requestId:(await read(desktop)).requests.at(-1).id,offer:false});
+  // What always comes does not offer to be turned off.
+  outbound.length=0;
+  const other=(await write(desktop,"assign",{day:"2027-01-14",start:"08:00",end:"10:00",duty:"labels",worker:b.id})).shifts.at(-1);
+  await write(desktop,"cancelShift",{id:other.id,reason:"Zkouška"});
+  assert.equal(outbound.length,2);
+  for(const mail of outbound) assert.doesNotMatch(mail.html+mail.text,/vypnout/);
+  fixtureNow=real;
+  console.log("Texts written by people are safe in e-mails OK");
+}
+
+{
   // Hours which do not belong to any shift. The manager writes them, they are approved at once and take no place.
   const real=fixtureNow;
   fixtureNow=Date.parse("2027-01-13T10:00:00Z");
@@ -1764,4 +1799,12 @@ env.STAFF_LOGIN_ENABLED="yes";
   assert.equal((await call(undefined,viewer,"/api/mine")).status,401);
   await write(manager,"deleteMember",{id});
   console.log("View-only role sees the calendar and cannot change anything OK");
+}
+
+{
+  assert.deepEqual(wrongMails,[]);
+  assert.deepEqual([...looks].sort((a,b)=>a.localeCompare(b,"cs")),["Nová směna","Nová žádost o registraci","Nová žádost o směnu","Potvrzená směna","Potvrzené směny","Přihlašovací kód",
+    "Registrace schválena","Směna zrušena","Urgentní · Žádost o zrušení směny","Volná směna","Volné směny","Zadej si směny na duben 2027","Zadej si směny na květen 2027",
+    "Zájem o volnou směnu","Zrušení směny schváleno","Zrušení směny zamítnuto","Změna směny","Žádost o zrušení směny"].sort((a,b)=>a.localeCompare(b,"cs")));
+  console.log("Every e-mail has the look and the same words as its plain version OK");
 }

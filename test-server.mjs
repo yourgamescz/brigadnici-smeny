@@ -64,8 +64,16 @@ function smtpServer({ implicit = false, refuse = "", login = false, starttls = t
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => { server.unref(); resolve(server.address().port); }));
 }
 const read = ({ lines }) => {
-  const split = lines.indexOf("");
-  return { headers: lines.slice(0, split).join("\n"), text: Buffer.from(lines.slice(split + 1).join(""), "base64").toString() };
+  const split = lines.indexOf(""), headers = lines.slice(0, split).join("\n"), content = lines.slice(split + 1);
+  const decoded = (part) => Buffer.from(part.join(""), "base64").toString();
+  const boundary = headers.match(/^Content-Type: multipart\/alternative;\n boundary="(.+)"$/m)?.[1];
+  if (!boundary) return { headers, text: decoded(content) };
+  assert.equal(content.at(-1), `--${boundary}--`);
+  // Verze jdou od nejjednodušší, program si vybere poslední, kterou umí.
+  const parts = content.slice(0, -1).join("\n").split(`--${boundary}\n`).slice(1).map((part) => part.split("\n"));
+  assert.deepEqual(parts.map(([type]) => type), ["plain", "html"].map((type) => `Content-Type: text/${type}; charset=utf-8`));
+  const [text, html] = parts.map((part) => decoded(part.slice(part.indexOf("") + 1)));
+  return { headers, text, html };
 };
 const decode = (value) => value.replace(/\n /g, "").replace(/=\?utf-8\?B\?(.*?)\?=/g, (_, part) => Buffer.from(part, "base64").toString());
 const smtp = (port, extra = {}) => createMailer({ smtp: { host: "localhost", port, user: "robot", password: "tajné heslo",
@@ -86,6 +94,12 @@ const mail = { to: "petr@example.test", replyTo: "vedouci@example.test", key: "x
     assert.match(headers, /^Date: \w{3}, \d{2} \w{3} \d{4} [\d:]{8} \+0000$/m);
     assert.ok(inbox.at(-1).lines.every((line) => line.length <= 78 && /^[\x20-\x7e]*$/.test(line)));
   }
+  // Vzhled i text v jednom e-mailu, ani jeden se cestou nezmění.
+  const styled = { ...mail, html: "<p>.Žluťoučký kůň\n.\n</p>" + "ř".repeat(5000) };
+  await smtp(await smtpServer())(styled);
+  const both = read(inbox.at(-1));
+  assert.deepEqual([both.text, both.html], [styled.text, styled.html].map((body) => body.replaceAll("\n", "\r\n")));
+  assert.ok(inbox.at(-1).lines.every((line) => line.length <= 78 && /^[\x20-\x7e]*$/.test(line)));
   // Chyba řekne proč, ale neprozradí adresu, heslo ani odpověď serveru.
   const failures = [
     [{ refuse: "RCPT" }, {}, /550 na příjemce/],
@@ -154,7 +168,8 @@ const settings = (extra) => ({
   assert.equal((await ask("/api/schedule")).status, 401);
   assert.equal((await ask("/api/trial/code", { email: boss }, { Origin: "https://jinde.example.test" })).status, 403);
   const { challenge } = await (await ask("/api/trial/code", { email: boss })).json();
-  const code = read(inbox.at(-1)).text.match(/\d{6}/)[0];
+  const sign = read(inbox.at(-1)), code = sign.text.match(/\d{6}/)[0];
+  assert.ok(sign.html.includes(`>${code}<`) && sign.html.includes(`src="${env.APP_BASE_URL}/ikona-192.png"`));
   const signed = await ask("/api/trial/verify", { challenge, code });
   assert.match(signed.headers.get("set-cookie"), /^__Host-roster-trial=.*Secure; HttpOnly/);
   const cookie = signed.headers.get("set-cookie").split(";")[0];

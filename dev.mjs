@@ -34,8 +34,8 @@ const env = {
   SELF_REGISTRATION: "yes",
   APP_BASE_URL: "https://localhost:" + port,
   async sendMail(mail) {
-    const text = mail.text.replaceAll("https://localhost", "http://localhost");
-    if (deliver && !reserved.test(mail.to)) return deliver({ ...mail, text });
+    const [text, html] = [mail.text, mail.html].map((body) => body.replaceAll("https://localhost", "http://localhost"));
+    if (deliver && !reserved.test(mail.to)) return deliver({ ...mail, text, html });
     console.log(`\n--- E-mail pro ${mail.to}\n${mail.subject}\n\n${text}\n---`);
   },
 };

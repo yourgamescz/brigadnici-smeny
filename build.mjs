@@ -19,6 +19,6 @@ assets.fonts = Object.fromEntries(await Promise.all(
   (await readdir(new URL("web/fonts/", import.meta.url))).filter(name => name.endsWith(".woff2")).map(async name => [name, await binary("fonts/" + name)]),
 ));
 
-const source = await concatenate(["storage", "months", "excel", "planning", "notifications", "schedule", "rehearsal", "index"].map(name => "worker/" + name + ".js"));
+const source = await concatenate(["storage", "months", "excel", "planning", "message", "notifications", "schedule", "rehearsal", "index"].map(name => "worker/" + name + ".js"));
 await mkdir(new URL("dist/server/", import.meta.url), { recursive: true });
 await writeFile(new URL("dist/server/index.js", import.meta.url), "const assets = " + JSON.stringify(assets) + ";\n" + source);

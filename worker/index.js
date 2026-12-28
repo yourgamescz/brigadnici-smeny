@@ -101,7 +101,7 @@ async function issue(env, request, email, registered) {
     await env.sendMail({
       to: email,
       subject: "YourGames · přihlašovací kód",
-      text: `Tvůj kód pro přihlášení do rozpisu směn je ${code}. Platí 10 minut.`,
+      ...messageBodies(env, { title: "Přihlašovací kód", lead: "Tvůj kód pro přihlášení do rozpisu směn:", code, after: "Platí 10 minut." }),
       key: "login/" + challenge,
     });
   } catch (error) {
