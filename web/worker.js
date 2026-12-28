@@ -174,8 +174,16 @@ function dayMarks(day) {
 }
 // A circle to tick, so that it is clear without reading that more days can be chosen.
 const tick = chosen => `<i class="tick ${chosen?"on":""}">${chosen?icon("check"):""}</i>`;
-const severalTip = `<div class="tip"><span class="tip-days" aria-hidden="true">${[true,true,false].map(chosen=>`<i class="${chosen?"on":""}">${tick(chosen)}</i>`).join("")}</span>
-  <p><strong>Můžeš vybrat víc dnů</strong><small>Čas pak zadáš pro všechny najednou.</small></p></div>`;
+// Whoever closes the tip knows it already. This browser remembers it, or only this page when storing is not allowed.
+let tipClosed = false;
+try { tipClosed = localStorage.getItem("several-tip")==="closed"; } catch {}
+function closeTip() {
+  tipClosed = true;
+  try { localStorage.setItem("several-tip","closed"); } catch {}
+}
+const severalTip = () => tipClosed ? "" : `<div class="tip"><span class="tip-days" aria-hidden="true">${[true,true,false].map(chosen=>`<i class="${chosen?"on":""}">${tick(chosen)}</i>`).join("")}</span>
+  <p><strong>Můžeš vybrat víc dnů</strong><small>Čas pak zadáš pro všechny najednou.</small></p>
+  <button type="button" class="plain" data-close-tip="several" aria-label="Zavřít nápovědu">${icon("cross")}</button></div>`;
 function workerCalendar() {
   const {offset,days} = monthDays(month), today = pragueTime().day;
   const shown = new Set();
@@ -216,7 +224,7 @@ function addShifts() {
   const days = ordered().map(entry=>shortDate(entry.day)), open = !locked() && months.includes(month);
   return `<h1>Přidat směny</h1>
     ${duo([`<section class="panel">${monthSwitch(months,month,"month")}
-      ${open?severalTip:`<p class="hint">${locked()?"Měsíc je uzavřený.":"Na tenhle měsíc se teď přihlásit nejde."}</p>`}
+      ${open?severalTip():`<p class="hint">${locked()?"Měsíc je uzavřený.":"Na tenhle měsíc se teď přihlásit nejde."}</p>`}
       ${workerCalendar()}
       ${open?`<p class="hint">Zadávat jde do ${shortDate(state.openUntil)}</p>`:""}</section>`],[dayDetail(),freeShifts()],"wide-left")}
     ${days.length?`<section class="selection"><div><strong role="status">Vybráno: ${days.length>1?plural(days.length,"den","dny","dnů"):days[0]}</strong>

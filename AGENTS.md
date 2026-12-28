@@ -152,7 +152,7 @@ npm run nasadit  # nasadí main na ostrý provoz, jen na výslovný pokyn
 - Všechno začíná u levého okraje, i přihlášení, registrace a prázdné stavy. Na střed je jen text na tlačítku a číslo v malém políčku.
 - Počet, který na člověka čeká, dej do zkoseného štítku (`todo()`, v `section()` volba `waiting`). Počet pro informaci je obyčejné šedé číslo (`count()`).
 - Uplynulé dny nesmí vypadat jako ty, které teprve přijdou. Brigádník má ve výběru dnů celé uplynulé týdny sbalené a zbylé uplynulé dny přeškrtnuté. Vedoucí je vidí všechny, jen ztlumené, protože v nich řeší docházku.
-- Že jde vybrat víc dnů, má být jasné i bez čtení, proto má každý volný den kolečko k zaškrtnutí (`tick()`).
+- Že jde vybrat víc dnů, má být jasné i bez čtení, proto má každý volný den kolečko k zaškrtnutí (`tick()`). Infobox nad kalendářem jde zavřít křížkem a pamatuje si to prohlížeč (`closeTip()`), ne databáze.
 - Stav u záznamu piš jen tehdy, když se liší od toho, co říká nadpis. Běžná potvrzená směna ani docházka podle plánu žádný komentář nemají.
 - Otevřený záznam má tmavší pás přes celou šířku bloku, aby bylo vidět, co k němu patří.
 - Barvy ber z proměnných na začátku `web/style.css`, vycházejí z firemní šedé do modra `#2A2F33` a zelené `#95D630`. Nový vzhled přepiš na místě, nepřidávej další vrstvu na konec souboru.

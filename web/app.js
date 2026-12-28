@@ -487,6 +487,10 @@ view.addEventListener("click",event=>{
     if(draft.has(pickedDay) || dayState(pickedDay)[0]==="free") toggleDraft(pickedDay);
     draw();
     refocus(`.picker [data-pick="${pickedDay}"]`);
+  } else if(b.dataset.closeTip) {
+    closeTip();
+    draw();
+    refocus(".picker .day:enabled");
   } else if(action==="toggleDraftDay") {
     toggleDraft(id);
     draw();

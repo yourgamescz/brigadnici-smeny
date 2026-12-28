@@ -365,9 +365,9 @@ dd{margin:0;font-weight:600}
 .gone-days>summary{font-weight:400;color:var(--muted)}
 .gone-days:not([open])+.picker .gone{display:none}
 /* The circle has its place in the corner, on a phone it stands below instead of the bar. */
-.tick{display:grid;place-items:center;flex:none;width:20px;height:20px;border:2px solid var(--faint);border-radius:50%}
+.tick{display:grid;place-items:center;flex:none;width:16px;height:16px;border:2px solid var(--faint);border-radius:50%}
 .tick.on{border-color:var(--on-accent);background:var(--on-accent)}
-.tick .icon,.picker .day[aria-pressed=true] .tick .icon{width:13px;height:13px;margin:0;stroke:var(--accent);stroke-width:3.5}
+.tick .icon,.picker .day[aria-pressed=true] .tick .icon{width:10px;height:10px;margin:0;stroke:var(--accent);stroke-width:4}
 .picker .day{position:relative}
 .picker .tick{position:absolute;top:6px;right:6px}
 .tip{display:flex;align-items:center;gap:14px;margin-bottom:14px;padding:12px 14px;border-radius:var(--radius-big);background:var(--raised)}
@@ -375,9 +375,10 @@ dd{margin:0;font-weight:600}
 .tip strong{display:block}
 .tip small{color:var(--muted)}
 .tip-days{display:flex;flex:none;gap:4px}
-.tip-days>i{display:grid;place-items:center;width:28px;height:36px;border-radius:var(--radius);background:var(--hover)}
+.tip button{align-self:start;flex:none;margin:-12px -14px -12px auto;padding:0 14px}
+.tip button .icon{margin:0}
+.tip-days>i{display:grid;place-items:center;width:24px;height:34px;border-radius:var(--radius);background:var(--hover)}
 .tip-days>.on{background:var(--accent)}
-.tip-days .tick{width:18px;height:18px}
 .legend+.hint{margin:10px 0 0;font-size:.85rem}
 .picker .off:disabled{background:none;color:var(--faint);opacity:.75}
 .mine{border-color:var(--accent)}

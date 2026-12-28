@@ -272,6 +272,18 @@ console.log("29 days across two months, one digest, invalid batches fully reject
   assert.match(cell("2027-01-19"),/class="day mine +past "/);
   for(const day of ["2027-01-20","2027-01-21"]) assert.doesNotMatch(cell(day),/past|gone/);
   assert.match(cell("2027-01-20"),/class="tick "/);
+  // The tip can be closed for good, this browser remembers it.
+  const stored=new Map(), localStorage={getItem:key=>stored.get(key)??null,setItem:(key,value)=>stored.set(key,value)};
+  const answer={...bounds,revision:1,shifts:[],availability:[]};
+  const first=await openPage("?pohled=brigadnik&cast=pridat",answer,{localStorage});
+  first.run(`state.crew={[month+"-28"]:{people:[],limit:4}}; draw()`);
+  assert.match(first.view.innerHTML,/class="tip".*data-close-tip="several" aria-label="Zavřít nápovědu"/s);
+  first.tap({closeTip:"several"});
+  assert.doesNotMatch(first.view.innerHTML,/class="tip"/);
+  const later=await openPage("?pohled=brigadnik&cast=pridat",answer,{localStorage});
+  later.run(`state.crew={[month+"-28"]:{people:[],limit:4}}; draw()`);
+  assert.doesNotMatch(later.view.innerHTML,/class="tip"/);
+  assert.match(later.view.innerHTML,/Zadávat jde do/);
   // Nothing is folded in the first week of a month and in the months ahead.
   at("2027-01-02");
   assert.doesNotMatch(view.innerHTML,/gone/);
