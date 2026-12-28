@@ -576,7 +576,7 @@ console.log("Absence mail, note privacy, full coverage, permissions, stale revis
  assert.match(view.innerHTML,/Schváleno<strong>7,75 h/);
  const split=run('coverage("2027-01-04",["packing","packing","packing","packing","labels","returns"].map((duty,worker)=>({day:"2027-01-04",status:"confirmed",worker,duty})))');
  assert.equal(split.count,4);
- assert.equal(split.extra,2);
+ assert.deepEqual([...split.extra.map(([duty,size])=>duty+size)],["labels1","returns1"]);
  assert.equal(run('coverage("2027-01-04",[]).goal'),5);
  assert.equal(run('coverage("2027-01-05",[]).goal'),6);
  assert.equal(run('coverage("2027-01-08",[]).goal'),4);
@@ -1073,7 +1073,7 @@ env.STAFF_LOGIN_ENABLED="yes";
   const [preview,approved,noted,open,waiting]=payload.shifts;
   assert.deepEqual([revision,firstDay,lastDay],[42,"2027-01-01","2027-12-31"]);
   assert.equal(plan.members.at(-1).id,account);
-  assert.deepEqual({...plan,members:workers(plan)},{...payload,
+  assert.deepEqual({...plan,members:workers(plan)},{...payload,capacity:{...payload.capacity,past:{}},
     members:[{...payload.members[0],role:"worker"},{...payload.members[1],role:"worker",group:"",hourlyRate:null,rateHistory:[]}],
     availability:[{...payload.availability[0],worker:"preview"},payload.availability[1]],
     shifts:[{...preview,worker:"preview",duty:"packing",reported:preview.actual,changes:[]},approved,
@@ -1322,4 +1322,55 @@ env.STAFF_LOGIN_ENABLED="yes";
   assert.equal((await ask("/fonts/neni.woff2")).status,404);
   assert.equal((await ask("/")).headers.get("cache-control"),"no-store");
   console.log("Signed-in account in the top bar, sign-out and fonts OK");
+}
+
+{
+  // A new week of capacity counts from today. Days which are over keep what they had, also in closed and reopened months.
+  const own=new DatabaseSync(":memory:");
+  migrate(own);
+  addManager(own,{email:boss,name:"Vedoucí"});
+  const here={...env,DB:own};
+  globalThis.fetch=async(_,options)=>{code=JSON.parse(options.body).text.match(/[0-9]{6}/)[0];return {ok:true}};
+  const ask=(path,body,cookie="")=>worker.fetch(new Request(origin+path,{method:body?"POST":"GET",
+    headers:{cookie,origin,"Content-Type":"application/json"},body:JSON.stringify(body)}),here);
+  let manager;
+  const at=async now=>{
+    fixtureNow=Date.parse(now);
+    own.exec("DELETE FROM login_codes");
+    const {challenge}=await (await ask("/api/trial/code",{email:boss})).json();
+    manager=(await ask("/api/trial/verify",{challenge,code})).headers.get("set-cookie").split(";")[0];
+  };
+  const change=async data=>{
+    const {revision}=await (await ask("/api/schedule",undefined,manager)).json();
+    const response=await ask("/api/schedule",{revision,...data},manager);
+    assert.equal(response.status,200);
+    return response.json();
+  };
+  const week=size=>({action:"weekCapacity",week:Array(7).fill([size,0])});
+  // What the browser counts for the given days, all of them are Tuesdays.
+  const goals=async(state,...days)=>{
+    const {run}=await openPage("?pohled=vedouci&cast=kalendar",state);
+    return days.map(day=>run(`coverage("${day}",[]).goal`));
+  };
+  await at("2026-12-28T12:00:00Z");
+  assert.deepEqual((await change(week(3))).capacity.past,{});
+  await at("2027-01-19T12:00:00Z");
+  await change({action:"dayCapacity",day:"2027-01-05",pair:[1,1]});
+  let state=await change(week(5));
+  assert.equal(Object.keys(state.capacity.past).length,18);
+  assert.deepEqual(await goals(state,"2027-01-05","2027-01-12","2027-01-19","2027-01-26"),[2,3,5,5]);
+  // The second change of the same day replaces the first one.
+  state=await change(week(6));
+  assert.deepEqual(await goals(state,"2027-01-12","2027-01-19","2027-02-02"),[3,6,6]);
+  await at("2027-02-09T12:00:00Z");
+  await change({action:"closeMonth",month:"2027-01"});
+  state=await change(week(2));
+  const expected=[2,3,6,6,2,2];
+  const tuesdays=["2027-01-05","2027-01-12","2027-01-26","2027-02-02","2027-02-09","2027-03-02"];
+  assert.deepEqual(await goals(state,...tuesdays),expected);
+  state=await change({action:"reopenMonth",month:"2027-01",reason:"Oprava"});
+  assert.deepEqual(await goals(state,...tuesdays),expected);
+  state=await change({action:"resetCapacity",day:"2027-01-05"});
+  assert.deepEqual(await goals(state,"2027-01-05"),[3]);
+  console.log("New weekly capacity leaves the past days alone OK");
 }

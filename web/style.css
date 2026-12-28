@@ -25,6 +25,8 @@
   --blue:#8fc3f7;   --blue-line:#5596d6;
   --red:#ff9ea6;    --red-line:#cc5863;
   --girls:#f07f95;  --boys:#5fa3ee;
+  /* Packing is green like everything confirmed, the other duties have their own colour. */
+  --labels:#3fd8c6; --returns:#bd9bff;
   /* The slant comes from the logo: cells of a bar, small labels and the marks of girls and boys. */
   --slant:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%);
   --gutter:20px;
@@ -65,9 +67,14 @@ a.quiet{font-weight:400}
 .wait{color:var(--blue)}
 .bad{color:var(--red)}
 .quiet{color:var(--muted)}
+.labels{color:var(--labels)}
+.returns{color:var(--returns)}
 p>small{display:block;color:var(--muted)}
 .status{display:inline-block;font-size:.875rem;font-weight:600;line-height:1.3}
 .icon{width:1.2em;height:1.2em;margin:0 .4em 0 -.12em;vertical-align:-.24em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.icon.packing{stroke:var(--accent)}
+.icon.labels{stroke:var(--labels)}
+.icon.returns{stroke:var(--returns)}
 .date,.hours,.capacity,.line-time,.line-text strong,table,dd{font-variant-numeric:tabular-nums}
 
 /* Controls */
@@ -233,6 +240,8 @@ button.line>.line-main>.icon:last-child{margin:0;color:var(--faint)}
 /* A button among the folds looks like one of them. */
 .fold-action,.fold-action:hover{display:flex;align-items:center;width:100%;min-height:46px;padding:0;border-width:1px 0 0;border-color:var(--line);border-radius:0;background:none;text-align:left}
 .fold-action .icon{margin-right:10px;color:var(--muted)}
+a.fold-action{border-style:solid;color:var(--text);text-decoration:none}
+:is(.hint,.actions,button)+a.fold-action{margin-top:18px}
 .more>summary{padding:12px 0;border-top:1px solid var(--line);color:var(--accent)}
 .more[open]>summary{display:none}
 /* The button next to a line stays in its place when the line opens. */
@@ -282,13 +291,13 @@ dd{margin:0;font-weight:600}
 .day .icon{width:1.1em;height:1.1em;margin-right:.3em}
 .day-top{display:flex;align-items:baseline;justify-content:space-between;gap:4px}
 .capacity{font-size:.95rem;font-weight:600;white-space:nowrap}
-.capacity small{color:var(--muted);font-weight:400}
 .flag{display:flex;font-weight:600}
 .flag .icon{flex:none;margin-top:.15em}
+.flag.short{gap:5px}
 .day-people{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
 .day-people .name{display:flex;align-items:center}
 .day-people .name>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.day-people .icon{flex:none;margin:0 0 0 .3em;color:var(--muted)}
+.day-people .icon{flex:none;margin:0 0 0 .3em}
 .day.off,.day.off:hover{background:none}
 .day.off{min-height:40px;color:var(--faint)}
 .day.off .day-top{flex-wrap:wrap;gap:0 4px}
@@ -302,7 +311,6 @@ dd{margin:0;font-weight:600}
 .legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin-top:14px;font-size:.85rem;color:var(--muted)}
 .legend .meter{display:inline-flex;margin-right:8px;vertical-align:.05em}
 .legend .meter i{flex:none;width:8px}
-.legend b{color:var(--text)}
 
 /* Worker */
 .worker-page:is(.view-cas,.view-hodiny){max-width:680px;margin-inline:auto}
@@ -337,10 +345,13 @@ dd{margin:0;font-weight:600}
 .requested .slot{color:var(--amber)}
 .slot{font-size:.8rem;font-weight:600;font-style:normal;line-height:1.35}
 .slot:has(.icon){white-space:nowrap}
-.slot.free,.slot.labels,.slot.returns{color:var(--accent)}
+.slot.free{color:var(--accent)}
+.slot.labels{color:var(--labels)}
+.slot.returns{color:var(--returns)}
 .picker .day[aria-current]{outline:2px solid var(--text);outline-offset:1px}
 .picker .day[aria-pressed=true]{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
 .picker .day[aria-pressed=true] :is(.slot,i.on){color:inherit}
+.picker .day[aria-pressed=true] .icon{stroke:currentColor}
 .picker .day[aria-pressed=true] i.free{color:rgb(0 0 0/.22)}
 .picker .day:focus-visible{outline:2px solid var(--accent)}
 .legend .slot .icon{margin:0 7px 0 0}
@@ -365,7 +376,6 @@ dd{margin:0;font-weight:600}
 .manager-detail>.meter i{max-width:none;height:10px}
 .manager-detail .facts{font-size:.9rem;color:var(--muted)}
 .manager-detail article:focus{outline:2px solid var(--amber-line);outline-offset:4px;border-radius:2px}
-.manager-detail h3 .icon{color:var(--muted)}
 .view-prehled .week{align-items:stretch}
 .week+*{margin-top:0}
 .view-prehled>.panel{margin-bottom:var(--gap)}
@@ -396,21 +406,24 @@ dd{margin:0;font-weight:600}
 .steps b .icon{margin:0}
 .steps h3{margin:1px 0 6px}
 .steps li>div>:last-child{margin-bottom:0}
-.steps button.primary{margin-bottom:8px}
+.steps+.fold{margin-top:20px}
 #invite-link{margin-bottom:10px}
 .panel>.fold:only-child{margin-block:-8px;border:0}
 .panel>.fold:only-child>.fold-body{padding-bottom:4px}
 
 /* Tables */
-.table-scroll{max-width:100%;overflow:auto}
+/* The slanted marks of names reach a little out of the table. */
+.table-scroll{margin-left:-3px;padding-left:3px;overflow:auto}
 table{width:100%;border-collapse:collapse;font-size:.9rem}
 th,td{padding:10px 8px;border-top:1px solid var(--line);text-align:right;vertical-align:middle}
 thead th{border:0;padding-block:0 8px;font-size:.82rem;font-weight:400;color:var(--muted)}
 :is(th,td):first-child{padding-left:0;text-align:left}
 :is(th,td):last-child{padding-right:0}
 tfoot :is(th,td){font-weight:600}
-.table-scroll table:not(.people-table) td:last-child{color:var(--accent);font-weight:600}
-.people-table .none{color:var(--faint)}
+/* Numbers stay close to the names even on a wide screen. */
+.report{max-width:720px}
+.report td:last-child{color:var(--accent);font-weight:600}
+.report .none:last-child,.none{color:var(--faint);font-weight:400}
 .limit{min-width:170px;padding-left:18px;text-align:left}
 .limit>span:first-child{font-size:.85rem;white-space:nowrap}
 

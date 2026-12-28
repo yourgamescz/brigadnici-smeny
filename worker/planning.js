@@ -99,9 +99,12 @@ const pragueClock = new Intl.DateTimeFormat("sv-SE",{
 });
 
 // Capacity is Monday first. Composition is a planning note, never an eligibility rule.
-function capacityOn(plan, day) {
+function weekPair(plan, day) {
   const weekday = (new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7;
-  const pair = plan.capacity.days[day] || plan.closed[day.slice(0,7)]?.week?.[weekday] || plan.capacity.week[weekday];
+  return plan.capacity.past[day] || plan.closed[day.slice(0,7)]?.week?.[weekday] || plan.capacity.week[weekday];
+}
+function capacityOn(plan, day) {
+  const pair = plan.capacity.days[day] || weekPair(plan, day);
   const closed = Boolean(plan.capacity.closedDays?.[day]);
   return {closed, goal:closed ? 0 : pair[0] + pair[1]};
 }
@@ -121,6 +124,9 @@ function setCapacity(plan,data) {
     pair.every(n=>Number.isInteger(n) && n>=0 && n<=999);
   if(data.action==="weekCapacity") {
     if(!Array.isArray(data.week)||data.week.length!==7||!data.week.every(valid)) return "Zadej počty pro všech sedm dnů.";
+    // The new week starts today. Days which are over keep what they had.
+    const today=pragueNow().day;
+    for(const day of plannableDays(plan)) if(day<today) plan.capacity.past[day]=weekPair(plan,day);
     plan.capacity.week=data.week;
     return;
   }

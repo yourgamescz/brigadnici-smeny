@@ -43,7 +43,7 @@ function availabilityMail(env, plan, items) {
   const label = items.length === 1 ? noticeSlot(first) : countLabel(items.length, ["den", "dny", "dní"]);
   return sendNotice(env, {to:managerEmails(plan), replyTo:managerEmails(plan)[0]}, "schedule/" + first.id,
     "YourGames · Vedoucí · Nová žádost o směnu · " + label,
-    name + " požádal o směnu.\n\n" + items.map(noticeSlot).join("\n") +
+    name + " žádá o směnu.\n\n" + items.map(noticeSlot).join("\n") +
     "\n\nZkontrolovat žádost\n" + link);
 }
 

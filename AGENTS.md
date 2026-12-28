@@ -50,6 +50,7 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 
 - **Soubory nejsou moduly.** `build.mjs` je spojí za sebe, takže sdílejí jeden globální prostor. Nepoužívej `import` a `export`, názvy musí být v rámci `worker/` a v rámci `web/` jedinečné. Nový soubor přidej do `build.mjs`.
 - **Rozpis je v tabulkách, pravidla pracují s objektem `plan`.** `loadPlan()` ho načte, pravidla ho změní v paměti a `savePlan()` zapíše jen záznamy, které se liší. Každá změna musí jít přes `schedule()`, jinak obejde kontrolu kolizí a zámek uzavřených měsíců.
+- **Kapacita dne** je jeho vlastní, jinak podle týdne. Změna týdne platí ode dneška, proběhlé dny si nesou to, co platilo (`weekPair()` na serveru, `coverage()` v prohlížeči).
 - **Nový údaj** potřebuje sloupec v nové migraci a řádek v `toRow` i `fromRow` ve `worker/storage.js`. Bez toho se bez varování neuloží.
 - **Mezi načtením a uložením nesmí být `await`**, drží se transakce. E-maily posílej až přes `notify`.
 - **Kolize se hlásí u záznamu**, ne u celého rozpisu. Když akce pracuje s dalším záznamem, přidej jeho id do `outdated()`.
@@ -88,7 +89,8 @@ npm run vedouci -- <e-mail> "<Jméno>"   # přidá dalšího vedoucího do loká
 - Stav u záznamu piš jen tehdy, když se liší od toho, co říká nadpis. Běžná potvrzená směna ani docházka podle plánu žádný komentář nemají.
 - Otevřený záznam má tmavší pás přes celou šířku bloku, aby bylo vidět, co k němu patří.
 - Barvy ber z proměnných na začátku `web/style.css`, vycházejí z firemní šedé do modra `#2A2F33` a zelené `#95D630`. Nový vzhled přepiš na místě, nepřidávej další vrstvu na konec souboru.
-- Zelená je potvrzené, moje a hlavní tlačítko, oranžová chce pozornost, modrá čeká na někoho dalšího, červená je zrušené a mazání. Holky a kluky odlišuje jen zkosená značka před jménem.
+- Zelená je potvrzené, moje a hlavní tlačítko, oranžová chce pozornost, modrá čeká na někoho dalšího, červená je zrušené a mazání. Holky a kluky odlišuje jen zkosená značka před jménem, šedá znamená bez zařazení.
+- Každá činnost má svoji barvu i ikonu: balení zelenou, štítky tyrkysovou a vratky fialovou. Ikona se obarví sama v `icon()`, lidi navíc ukazuje číslo „+1“ ve stejné barvě.
 - Rámeček dej jen tomu, co má něco říct (pole formuláře, vybraný den, nejbližší směna, chybějící docházka nebo lidé). Plochy odděluje odstín šedé.
 - Stav ukazuje barva textu, ikona nebo rámeček, ne zabarvená plocha. Na tmavém pozadí vypadá špatně. Výjimkou jsou hlavní tlačítko, vybrané položky a dnešek.
 - Obsazenost, hodiny a limity ukazují zkosené dílky z `places()` a `share()`, sklon mají z loga. Číslo je vždycky vedle nich.

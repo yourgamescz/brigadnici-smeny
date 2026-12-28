@@ -118,7 +118,8 @@ const iconPaths={
   download:"M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14",
   left:"m15 5-7 7 7 7", right:"m9 5 7 7-7 7"
 };
-const icon=name=>`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${iconPaths[name]}"/></svg>`;
+// Icons of duties have the colour of their duty.
+const icon=name=>`<svg class="icon${duties[name]?" "+name:""}" viewBox="0 0 24 24" aria-hidden="true"><path d="${iconPaths[name]}"/></svg>`;
 // Words which stay together on one line.
 const unbroken=text=>`<span class="unbroken">${text}</span>`;
 const dutyTag=duty=>unbroken(icon(dutyOf({duty}))+duties[dutyOf({duty})]);

@@ -27,7 +27,7 @@ function crewPanel(day) {
     const free = limit ? Math.max(0,limit-taken) : crew.openings?.[duty]||0;
     if(!limit && !people.length && !free) return "";
     return `<div class="split"><span>${icon(duty)}${duties[duty]} <strong>${taken}${limit?"/"+limit:""}</strong></span>
-      <span class="${free?"ok":"quiet"}">${free?plural(free,"volné místo","volná místa","volných míst"):limit?"Plno":""}</span></div>${limit?places(taken,limit):""}
+      <span class="${!free?"quiet":limit?"ok":duty}">${free?plural(free,"volné místo","volná místa","volných míst"):limit?"Plno":""}</span></div>${limit?places(taken,limit):""}
       ${people.length?`<ul class="people">${people.map(({name})=>`<li ${name==="Ty"?'class="ok"':""}>${escapeText(name)}</li>`).join("")}</ul>`:""}`;
   };
   return `<div class="crew">${planned?"":`<p>${crew.closed?"Tenhle den je zavřeno.":"Balení se tenhle den neplánuje."}</p>`}${Object.keys(duties).map(group).join("")}</div>`;
@@ -96,7 +96,7 @@ function myShifts() {
   ];
   return `<h1>Moje směny</h1>${duo([
     section(icon("alert")+"Zapiš docházku",missingAttendance().map((s,index)=>line({id:s.id,day:s.day,title:range(s),text:work(s),open:!index,body:attendanceForm(s)+absenceForm(s)})),{style:"urgent",waiting:true}),
-    next?nextShiftPanel(next):emptyState("Zatím nemáš potvrzenou směnu",
+    next?nextShiftPanel(next):emptyState(ownShifts().length?"Další potvrzenou směnu zatím nemáš":"Zatím nemáš potvrzenou směnu",
       waiting.length?"Žádosti čekají na vedoucího. Jakmile je potvrdí, přijde ti e-mail.":"Vyber dny, kdy můžeš přijít. Vedoucí ti je potvrdí.",
       `<button type="button" class="primary" data-tab="pridat">${icon("add")}Přidat směny</button>`)
   ],[

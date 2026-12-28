@@ -24,12 +24,13 @@ function coverage(day,list) {
   const capacity=state.capacity;
   const weekday=(new Date(day+"T12:00:00").getDay()+6)%7;
   const override=capacity?.days[day];
-  const pair=override||state.closed?.[day.slice(0,7)]?.week?.[weekday]||capacity?.week[weekday]||[0,0];
+  const pair=override||capacity?.past?.[day]||state.closed?.[day.slice(0,7)]?.week?.[weekday]||capacity?.week[weekday]||[0,0];
   const closedDay=Boolean(capacity?.closedDays?.[day]);
   const goal=closedDay?0:pair[0]+pair[1];
   const assigned=list.filter(s=>s.day===day && s.status==="confirmed");
   const packing=new Set(assigned.filter(s=>!["returns","labels"].includes(s.duty)).map(s=>s.worker));
-  const extra=new Set(assigned.filter(s=>!packing.has(s.worker)).map(s=>s.worker)).size;
+  // People who only do something else, by duty.
+  const extra=["labels","returns"].map(duty=>[duty,new Set(assigned.filter(s=>s.duty===duty && !packing.has(s.worker)).map(s=>s.worker)).size]).filter(([,size])=>size);
   const count=packing.size;
   const groups={girls:0,boys:0};
   for(const id of packing){
@@ -75,15 +76,16 @@ function dayCell(day,names=true) {
     [waiting,"wait","person",waiting,plural(waiting,"zájemce","zájemci","zájemců")]
   ].filter(([on])=>on);
   const empty=!c.goal&&!c.count;
+  const extras=c.extra.map(([duty,size])=>` <span class="${duty}">+${size}</span>`).join("");
   return `<button type="button" class="day ${past?"past":""} ${empty?"off":""} ${day===today?"today":""}" data-day="${day}" aria-pressed="${tab==="kalendar"&&day===selectedDay}"
-    aria-label="${[dateLabel(day),...day===today?["dnes"]:[],empty?c.caption:c.count+" z "+c.goal+" na balení",...c.extra?[c.extra+" na štítky nebo vratky"]:[],...flags.map(flag=>flag[4])].join(", ")}">
+    aria-label="${[dateLabel(day),...day===today?["dnes"]:[],empty?c.caption:c.count+" z "+c.goal+" na balení",...c.extra.map(([duty,size])=>duties[duty]+" "+size),...flags.map(flag=>flag[4])].join(", ")}">
     <span class="day-top"><b>${Number(day.slice(8))}</b>${empty?`<span class="capacity wide">${c.closedDay?"zavřeno":"bez plánu"}</span>`:
-      `<span class="capacity ${missing?"warn":""}">${c.count}/${c.goal}${c.extra?`<small class="wide"> +${c.extra}</small>`:""}</span>`}</span>
-    ${empty?"":places(c.count,c.goal)}${c.extra?`<small class="flag quiet short">+${c.extra}</small>`:""}
+      `<span class="capacity ${missing?"warn":""}">${c.count}/${c.goal}${extras?`<span class="wide">${extras}</span>`:""}</span>`}</span>
+    ${empty?"":places(c.count,c.goal)}${extras?`<span class="flag short">${extras}</span>`:""}
     ${flags.map(([,tone,sign,short,text])=>`<span class="flag ${tone} ${short?"":"wide"}">${sign?icon(sign):""}<span class="short">${short}</span><span class="wide">${text}</span></span>`).join("")}
     ${names?`<span class="day-people wide">${dayPeople(list)}</span>`:""}</button>`;
 }
-const calendarLegend = () => `<div class="legend"><span>${places(2,3)}obsazená a volná místa na balení</span><span>${places(1,0)}nad plán</span><span><b>+1</b> navíc na štítky nebo vratky</span>
+const calendarLegend = () => `<div class="legend"><span>${places(2,3)}obsazená a volná místa na balení</span><span>${places(1,0)}nad plán</span>${["labels","returns"].map(duty=>`<span class="${duty}">${icon(duty)}<b>+1</b> ${duties[duty].toLowerCase()}</span>`).join("")}
   <span class="name girls wide">Holky</span><span class="name boys wide">Kluci</span><span class="name wide">Bez zařazení</span></div>`;
 
 /* Things to decide, the same in the overview and in the calendar */
@@ -262,7 +264,7 @@ const capHeader='<div class="cap-fields cap-head"><span></span><span>Holky</span
 function weekPanel() {
   if(!state.capacity) return "";
   return `<details class="panel" ${keep("week-capacity")}><summary>Kapacita na týden</summary>
-    <p class="hint">Platí pro celý rozpis kromě uzavřených měsíců. Dny s vlastní kapacitou se nezmění. Každý člověk se počítá jednou za den.</p>
+    <p class="hint">Změna platí ode dneška. Proběhlé dny, uzavřené měsíce a dny s vlastní kapacitou zůstanou, jak jsou. Každý člověk se počítá jednou za den.</p>
     <form data-action="weekCapacity" class="narrow-form">${capHeader}${state.capacity.week.map((pair,i)=>capacityFields(weekdays[i],pair)).join("")}
     <button class="primary">Uložit týdenní kapacitu</button></form></details>`;
 }
@@ -273,8 +275,7 @@ function dayFacts(c) {
   };
   return `<div class="split"><span>${icon("packing")}Balení <strong>${c.count}/${c.goal}</strong></span><span class="${{full:"ok",closed:"quiet"}[c.status]||"warn"}">${c.caption}</span></div>
     ${c.goal||c.count?places(c.count,c.goal):""}
-    <p class="facts">${group("girls","Holky",0)}${group("boys","Kluci",1)}${c.unassigned?`<span class="name">Bez zařazení ${c.unassigned}</span>`:""}
-      ${c.extra?`<span>+${c.extra} na štítky nebo vratky</span>`:""}</p>
+    <p class="facts">${group("girls","Holky",0)}${group("boys","Kluci",1)}${c.unassigned?`<span class="name">Bez zařazení ${c.unassigned}</span>`:""}${c.extra.map(([duty,size])=>`<span>${dutyTag(duty)} ${size}</span>`).join("")}</p>
     ${c.imbalance?`<p class="warn">${icon("alert")}Obsazeno, ale chybí ${c.imbalance}</p>`:""}`;
 }
 function daySettings(c) {
@@ -427,9 +428,10 @@ const issueLine = shift => `<button type="button" class="line" data-day="${shift
   <span class="line-text"><strong>${nameTag(memberOf(shift.worker))}</strong><small>${range(shift)}</small></span>${icon("right")}</span></button>`;
 function reportTable(rows) {
   if(!rows.length) return "<p>V tomhle měsíci není ve výkazu nikdo.</p>";
-  const row=(name,worked,approved)=>`<tr><th scope="row">${escapeText(name)}</th><td>${hours(worked)}</td><td>${hours(worked-approved)}</td><td>${hours(approved)}</td></tr>`;
+  const cell=minutes=>`<td ${minutes?"":'class="none"'}>${hours(minutes)}</td>`;
+  const row=(name,worked,approved)=>`<tr><th scope="row">${escapeText(name)}</th>${cell(worked)}${cell(worked-approved)}${cell(approved)}</tr>`;
   const sum=key=>rows.reduce((n,r)=>n+r[key],0);
-  return `<div class="table-scroll"><table><thead><tr><th>Brigádník</th><th>Odpracováno</th><th>Ke schválení</th><th>Schváleno</th></tr></thead>
+  return `<div class="table-scroll"><table class="report"><thead><tr><th>Brigádník</th><th>Odpracováno</th><th>Ke schválení</th><th>Schváleno</th></tr></thead>
     <tbody>${rows.map(r=>row(r.name,r.worked,r.approved)).join("")}</tbody><tfoot>${row("Celkem",sum("worked"),sum("approved"))}</tfoot></table></div>`;
 }
 // Closing a month in three steps: finish the attendance, download the report, close.
@@ -451,18 +453,18 @@ function closingPanel() {
       ${[...kinds].map(([kind,shifts])=>fold("issue-"+month+kind,kind==="Směna ještě neproběhla"?"calendar":kind==="Čeká na schválení"?"waiting":"alert",kind+count(shifts.length),shifts.sort(compare).map(issueLine).join(""))).join("")}`
       :"<p>Všechno je vyřešené.</p>")}
     ${step(2,false,"Výkaz pro účetní",`<p class="hint">${closed?"Konečný":"Zatím předběžný"} výkaz. V Excelu jsou jen jména a schválené hodiny.</p>
-      ${button("exportHours","",icon("download")+"Stáhnout Excel pro účetní","primary")}
-      ${fold("report-"+month,"people","Zobrazit výkaz · "+hours(rows.reduce((n,r)=>n+r.approved,0)),reportTable(rows))}`)}
+      ${button("exportHours","",icon("download")+"Stáhnout Excel pro účetní","primary")}`)}
     ${step(3,closed,"Uzavření měsíce",closed?`<p>Směny, docházka i výkaz jsou zamčené.</p>
       ${fold("reopen-"+month,"lock","Znovu otevřít měsíc",'<form class="fields" data-action="reopenMonth"><label class="whole">Důvod opětovného otevření<input name="reason" maxlength="250" required></label><button>Znovu otevřít měsíc</button></form>')}`
       :`<p class="hint">Směny, dostupnost a docházka se tím uzamknou.</p><button type="button" data-action="closeMonth" ${issues.length?"disabled":'class="primary"'}>${icon("lock")}Uzavřít měsíc</button>`)}
     </ol>
+    ${fold("report-"+month,"people",`Zobrazit výkaz${count(plural(rows.length,"člověk","lidé","lidí")+" · "+hours(rows.reduce((n,r)=>n+r.approved,0))+" schváleno")}`,reportTable(rows))}
     ${log.length?fold("log-"+month,"history","Historie uzávěrky",log.map(entry=>`<p>${requestTime(entry.at)} · ${entry.action==="closeMonth"?"Uzavřeno":"Otevřeno · "+escapeText(entry.reason)}</p>`).join("")):""}</section>`;
 }
 function hoursPage() {
   const planned=plannedShifts();
   return `${pageHead("Hodiny",monthSwitch(planMonths(),month,"month"))}
-    <section class="panel"><h2>Hodiny za měsíc${count(plural(planned.length,"směna","směny","směn"))}</h2>${managerHours(planned)}</section>
+    <section class="panel"><h2>Všichni dohromady${count(plural(planned.length,"směna","směny","směn"))}</h2>${managerHours(planned)}</section>
     ${closingPanel()}
     ${monthlyPeople(planned)}`;
 }
@@ -502,7 +504,7 @@ function invitePanel() {
     <div class="actions"><button type="button" class="primary" data-action="copyInvite">${icon("link")}Kopírovat odkaz</button>${button("rotateInvite","","Vytvořit nový odkaz","plain")}</div>
     <p class="hint">Každou registraci ještě schvaluješ. Nový odkaz ten starý zneplatní.</p>`
     :`<p class="hint">Vytvoř odkaz a pošli ho novým brigádníkům. Zaregistrují se sami a ty je schválíš.</p>${button("rotateInvite","",icon("link")+"Vytvořit registrační odkaz","primary")}`}
-    <p><a class="quiet" href="/prihlaseni?pohled=brigadnik&test=1">Vyzkoušet registraci a schválení</a></p>
+    <a class="fold-action" href="/prihlaseni?pohled=brigadnik&test=1">${icon("tasks")}Vyzkoušet registraci a schválení</a>
     ${fold("add-member","plus","Přidat člověka ručně",`<p class="hint">Pozvánka se neposílá. Člověk se pak přihlásí svým e-mailem.</p>${memberForm()}`)}</section>`;
 }
 function memberLine(person,shifts) {

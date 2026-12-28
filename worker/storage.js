@@ -116,7 +116,8 @@ function loadPlan(db) {
     const byParent = Map.groupBy(db.prepare(`SELECT * FROM ${children.table} ORDER BY ${children.parent},${children.order}`).all(), row => row[children.parent]);
     for (const item of plan[field]) item[children.field] = (byParent.get(item.id) || []).map(children.fromRow);
   }
-  plan.capacity = {week:db.prepare("SELECT girls,boys FROM capacity_week ORDER BY weekday").all().map(({girls, boys}) => [girls, boys]), days:{}, closedDays:{}};
+  plan.capacity = {week:db.prepare("SELECT girls,boys FROM capacity_week ORDER BY weekday").all().map(({girls, boys}) => [girls, boys]), days:{}, closedDays:{},
+    past:Object.fromEntries(db.prepare("SELECT * FROM capacity_past ORDER BY day").all().map(({day, girls, boys}) => [day, [girls, boys]]))};
   for (const {day, girls, boys, closed} of db.prepare("SELECT * FROM capacity_days ORDER BY day").all()) {
     if (girls !== null) plan.capacity.days[day] = [girls, boys];
     if (closed) plan.capacity.closedDays[day] = true;
@@ -158,6 +159,7 @@ function savePlan(db, before, plan, revision) {
   }
   if (after.week !== before.week) {
     plan.capacity.week.forEach(([girls, boys], weekday) => upsert(db, "capacity_week", "weekday", {weekday, girls, boys}));
+    for (const [day, [girls, boys]] of Object.entries(plan.capacity.past)) upsert(db, "capacity_past", "day", {day, girls, boys});
     setSetting(db, "week_revision", revision);
   }
   if (after.days !== before.days) {
