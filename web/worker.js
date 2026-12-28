@@ -203,7 +203,7 @@ function workerCalendar() {
   return `${gone?`<details class="fold gone-days" ${keep("gone-days")}><summary>${icon("history")}Uplynulé dny (1.${gone>1?"–"+gone+".":""})</summary></details>`:""}
     <div class="calendar picker">${dayNames}${`<span class="${gone?"gone":""}"></span>`.repeat(offset)}${dayCells}</div>
     <div class="legend">${legend.map(([key,label,sign])=>`<span><i class="${sign?"slot ":"frame "}${key}">${sign?icon(sign):""}</i>${label}</span>`).join("")}
-      ${shown.has("free")||shown.has("full")?`<span class="wide">${places(2,3)}obsazenost</span>`:""}</div>`;
+      ${shown.has("free")||shown.has("full")?`<span>${places(2,3)}obsazenost</span>`:""}</div>`;
 }
 function dayDetail() {
   const crew = state.crew?.[pickedDay];

@@ -216,7 +216,9 @@ for (const mode of ["vedouci","brigadnik"]) {
     assert.match(view.innerHTML,/Obsazeno <strong>1\/4<\/strong>.*3 volná místa.*Vratky<\/span> 1<.*<li ><span class="duty" role="img" aria-label="Vratky".*?<\/span>Test B</s);
     assert.doesNotMatch(view.innerHTML,/Test A/);
     assert.match(view.innerHTML,/Můžeš vybrat víc dnů<.*Čas pak zadáš pro všechny najednou.*Zadávat jde do/s);
-    // Only a free day has a circle to tick, the chosen one is ticked.
+    // Only a free day has a circle to tick, the chosen one is ticked. How full it is stays visible in both.
+    for(const day of ["2027-01-18","2027-01-19"]) assert.match(cell(day),/class="meter"/);
+    assert.match(view.innerHTML,/<span><span class="meter".*?<\/span>obsazenost/s);
     assert.match(cell("2027-01-18"),/aria-pressed="true".*class="tick on"><svg/s);
     assert.doesNotMatch(cell("2027-01-19"),/class="tick/);
     assert.match(view.innerHTML,/Vybráno: 18\. 1\.<.*Klepni i na další dny.*Vybrat čas/s);

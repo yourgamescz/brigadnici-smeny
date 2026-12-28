@@ -364,7 +364,7 @@ dd{margin:0;font-weight:600}
 .gone-days{margin:-6px 0 6px;border:0}
 .gone-days>summary{font-weight:400;color:var(--muted)}
 .gone-days:not([open])+.picker .gone{display:none}
-/* The circle has its place in the corner, on a phone it stands below instead of the bar. */
+/* The circle has its place in the corner, on a phone it stands below the bar. */
 .tick{display:grid;place-items:center;flex:none;width:16px;height:16px;border:2px solid var(--faint);border-radius:50%}
 .tick.on{border-color:var(--on-accent);background:var(--on-accent)}
 .tick .icon,.picker .day[aria-pressed=true] .tick .icon{width:10px;height:10px;margin:0;stroke:var(--accent);stroke-width:4}
@@ -541,7 +541,8 @@ tfoot :is(th,td){font-weight:600}
   .day-top{flex-direction:column;align-items:center;gap:0}
   .flag{justify-content:center}
   .day.today b{margin:0}
-  .picker .meter{display:none}
+  .picker .day{gap:1px;padding:4px 3px 6px}
+  .picker .meter{margin:3px 0 4px}
   .picker .tick{position:static;margin-top:auto}
   .hours:has(>:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
   .line>summary,.line-main{gap:10px}
