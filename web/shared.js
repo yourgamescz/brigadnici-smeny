@@ -67,6 +67,10 @@ const range = (item) => `${clock(item.start)}–${clock(item.end)}`;
 const lasts = item => hours(item.end-item.start);
 const stamp = item => `${range(item)} · ${lasts(item)}`;
 const plural = (n,one,few,many) => n+" "+(n===1?one:n>=2&&n<=4?few:many);
+const shortageText = (girls,boys) => [
+  girls>0?plural(girls,"holka","holky","holek"):"",
+  boys>0?plural(boys,"kluk","kluci","kluků"):""
+].filter(Boolean).join(", ");
 const minutesOf = (list) => list.reduce((sum, item) => sum + item.end - item.start, 0);
 const total = (list) => hours(minutesOf(list));
 // Hours written by the manager outside of shifts, always approved. For a month or a year.
@@ -95,6 +99,38 @@ function monthDays(value) {
     days:Array.from({length:new Date(year,number,0).getDate()},(_,index)=>value+"-"+pad(index+1))};
 }
 const dayNames = ["Po","Út","St","Čt","Pá","So","Ne"].map(name=>`<span>${name}</span>`).join("");
+
+// Czech public holidays under Act No. 245/2000 Coll.
+const fixedHolidays = new Set(["01-01","05-01","05-08","07-05","07-06","09-28","10-28","11-17","12-24","12-25","12-26"]);
+function easterSunday(year) {
+  // Gregorian computus (Meeus/Jones/Butcher).
+  const moonCycle = year % 19;
+  const century = Math.floor(year / 100), yearInCentury = year % 100;
+  const leapCenturies = Math.floor(century / 4);
+  const moonCorrection = Math.floor((century - Math.floor((century + 8) / 25) + 1) / 3);
+  const moon = (19 * moonCycle + century - leapCenturies - moonCorrection + 15) % 30;
+  const weekday = (32 + 2 * (century % 4) + 2 * Math.floor(yearInCentury / 4) - moon - yearInCentury % 4) % 7;
+  const correction = Math.floor((moonCycle + 11 * moon + 22 * weekday) / 451);
+  const date = moon + weekday - 7 * correction + 114;
+  return Date.UTC(year, Math.floor(date / 31) - 1, date % 31 + 1);
+}
+function dayOffLabel(day) {
+  if(fixedHolidays.has(day.slice(5))) return "Svátek";
+  const date = new Date(day);
+  const weekday = date.getUTCDay();
+  if(weekday===0 || weekday===6) return "Víkend";
+  if(day.slice(5,7)==="03" || day.slice(5,7)==="04") {
+    const fromEaster = (date.getTime()-easterSunday(date.getUTCFullYear()))/86400000;
+    if(fromEaster===-2) return "Velký pátek";
+    if(fromEaster===1) return "Velikonoční pondělí";
+  }
+  return "";
+}
+const dayOffLegend = '<span><b class="day-off" aria-hidden="true">7</b>Víkend nebo svátek</span>';
+function dayOffNote(day) {
+  const label = dayOffLabel(day);
+  return label?`<p class="day-off">${label}</p>`:"";
+}
 
 const weekdays=["Pondělí","Úterý","Středa","Čtvrtek","Pátek","Sobota","Neděle"];
 const duties={packing:"Balení",labels:"Štítky",returns:"Vratky"};

@@ -33,7 +33,7 @@ function crewPanel(day) {
     : `<div class="split"><span>${icon("people")}Obsazeno <strong>${people.length}${limit?"/"+limit:""}</strong></span>
       <span class="${free?"ok":"quiet"}">${free?plural(free,"volné místo","volná místa","volných míst"):limit?"Plno":""}</span></div>${limit?places(people.length,limit):""}`;
   const person = ({name,duties:done}) => `<li ${name==="Ty"?'class="ok"':""}>${done.map(dutyIcon).join("")}${escapeText(name)}</li>`;
-  return `<div class="crew">${numbers}${people.length?`<p class="facts">${dutyCounts(people.map(({duties:done})=>done))}</p><ul class="people">${people.map(person).join("")}</ul>`:""}</div>`;
+  return `<div class="crew">${numbers}${crew.shortage?`<p class="warn">${icon("alert")}Obsazeno, ale chybí ${shortageText(...crew.shortage)}</p>`:""}${people.length?`<p class="facts">${dutyCounts(people.map(({duties:done})=>done))}</p><ul class="people">${people.map(person).join("")}</ul>`:""}</div>`;
 }
 
 function absenceForm(s) {
@@ -170,6 +170,7 @@ function dayMarks(day) {
   const seats = own.some(([key])=>!key) ? [] : free
     ? [["free",`${icon("person")}${free}<span class="wide"> ${free===1?"volné":free<5?"volná":"volných"}</span>`,plural(free,"volné místo","volná místa","volných míst")]]
     : crew.limit ? [["","plno","je plno"]] : [];
+  if(crew.shortage) seats.push(["shortage",icon("alert"),"Chybí "+shortageText(...crew.shortage)]);
   return [...own,...seats];
 }
 // A circle to tick, so that it is clear without reading that more days can be chosen.
@@ -192,17 +193,19 @@ function workerCalendar() {
   const gone = days.includes(today) ? days.filter((day,index)=>week(index)<week(days.indexOf(today))).length : 0;
   const dayCells = days.map((day,index)=>{
     const crew = state.crew?.[day];
+    const dayOff = dayOffLabel(day);
     const [kind,label] = dayState(day), marks = dayMarks(day);
     const past = day<today, chosen = draft.has(day);
     if(!past) for(const key of [kind,...marks.map(mark=>mark[0])]) shown.add(key);
     return `<button type="button" class="day ${kind} ${day===today?"today":""} ${past?"past":""} ${index<gone?"gone":""}" data-pick="${day}" aria-pressed="${chosen}" ${day===pickedDay?'aria-current="true"':""}
-      aria-label="${[dateLabel(day),...day===today?["dnes"]:[],past&&kind==="off"?"uplynulý den":label,...marks.map(mark=>mark[2]),...chosen?["vybráno"]:[]].join(", ")}" ${kind==="off"&&!crew?"disabled":""}><b>${index+1}</b>${marks.map(([key,text])=>`<span class="slot ${key}">${text}</span>`).join("")}${crew?.limit&&!locked(day)?places(Math.min(crew.people.length,crew.limit),crew.limit):""}${kind==="free"||chosen?tick(chosen):""}</button>`;
+      aria-label="${[dateLabel(day),dayOff,...day===today?["dnes"]:[],past&&kind==="off"?"uplynulý den":label,...marks.map(mark=>mark[2]),...chosen?["vybráno"]:[]].filter(Boolean).join(", ")}" ${kind==="off"&&!crew?"disabled":""}><b${dayOff?' class="day-off"':""}>${index+1}</b>${marks.map(([key,text])=>`<span class="slot ${key}">${text}</span>`).join("")}${crew?.limit&&!locked(day)?places(Math.min(crew.people.length,crew.limit),crew.limit):""}${kind==="free"||chosen?tick(chosen):""}</button>`;
   }).join("");
   const legend = [["free","volná místa","person"],["bad","zrušená směna","cross"],
-    ["mine","moje směna"],["waiting","čeká na vedoucího"],["requested","čeká na zrušení"]].filter(([key])=>shown.has(key));
+    ["mine","moje směna"],["waiting","čeká na vedoucího"],["requested","čeká na zrušení"],
+    ["shortage","chybí holka nebo kluk","alert"]].filter(([key])=>shown.has(key));
   return `${gone?`<details class="fold gone-days" ${keep("gone-days")}><summary>${icon("history")}Uplynulé dny (1.${gone>1?"–"+gone+".":""})</summary></details>`:""}
     <div class="calendar picker">${dayNames}${`<span class="${gone?"gone":""}"></span>`.repeat(offset)}${dayCells}</div>
-    <div class="legend">${legend.map(([key,label,sign])=>`<span><i class="${sign?"slot ":"frame "}${key}">${sign?icon(sign):""}</i>${label}</span>`).join("")}
+    <div class="legend">${dayOffLegend}${legend.map(([key,label,sign])=>`<span><i class="${sign?"slot ":"frame "}${key}">${sign?icon(sign):""}</i>${label}</span>`).join("")}
       ${shown.has("free")||shown.has("full")?`<span>${places(2,3)}obsazenost</span>`:""}</div>`;
 }
 function dayDetail() {
@@ -214,6 +217,7 @@ function dayDetail() {
   ];
   const drafted = draft.has(pickedDay);
   return `<section class="panel day-detail" aria-label="Vybraný den"><h2>${dateLabel(pickedDay)}</h2>
+    ${dayOffNote(pickedDay)}
     ${own.map(([item,key,text])=>line({title:range(item),text,side:workerStatus(key)})).join("")}
     ${crewPanel(pickedDay)}
     ${crew.closed&&!drafted||locked(pickedDay)||pickedDay<pragueTime().day?"":button("toggleDraftDay",pickedDay,icon(drafted?"remove":"plus")+(drafted?"Odebrat z výběru":own.length?"Přidat další čas":dayState(pickedDay)[0]==="free"?"Přidat do výběru":"Přesto se přihlásit"))}</section>`;

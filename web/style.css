@@ -25,6 +25,7 @@
   --blue:#8fc3f7;   --blue-line:#5596d6;
   --red:#ff9ea6;    --red-line:#cc5863;
   --girls:#f07f95;  --boys:#5fa3ee;
+  --day-off:#d6b7ed;
   /* Packing is green like everything confirmed, the other duties have their own colour. */
   --labels:#3fd8c6; --returns:#bd9bff;
   /* The slant comes from the logo: cells of a bar, small labels and the marks of girls and boys. */
@@ -326,8 +327,11 @@ dd{margin:0;font-weight:600}
 .day.past:not(.off){background:rgb(255 255 255/.03)}
 .day.past:not(.off):hover{background:var(--raised)}
 .day.today b{margin-left:-4px;padding:0 9px;background:var(--accent);clip-path:var(--slant);color:var(--on-accent)}
+.day-off{color:var(--day-off)}
+.day.today b.day-off{background:var(--day-off)}
 .day[aria-pressed=true]{border-color:var(--accent)}
 .legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin-top:14px;font-size:.85rem;color:var(--muted)}
+.legend .day-off{margin-right:6px}
 .legend .meter{display:inline-flex;margin-right:8px;vertical-align:.05em}
 .legend .meter i{flex:none;width:8px}
 
@@ -390,6 +394,8 @@ dd{margin:0;font-weight:600}
 .slot{font-size:.8rem;font-weight:600;font-style:normal;line-height:1.35}
 .slot:has(.icon){white-space:nowrap}
 .slot.free{color:var(--accent)}
+.slot.shortage{color:var(--amber)}
+.picker .slot.shortage .icon{margin:0}
 .picker .day[aria-current]{outline:2px solid var(--text);outline-offset:1px}
 .picker .day[aria-pressed=true]{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
 .picker .day[aria-pressed=true] :is(.slot,i.on){color:inherit}

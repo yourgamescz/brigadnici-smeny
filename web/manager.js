@@ -42,7 +42,7 @@ function coverage(day,list) {
   const groups={girls:0,boys:0};
   for(const id of people) groups[memberOf(id)?.group==="girls"?"girls":"boys"]++;
   const imbalance=!closedDay&&count>=goal&&goal>0
-    ?[groups.girls<pair[0]?plural(pair[0]-groups.girls,"holka","holky","holek"):"",groups.boys<pair[1]?plural(pair[1]-groups.boys,"kluk","kluci","kluků"):""].filter(Boolean).join(", "):"";
+    ?shortageText(pair[0]-groups.girls,pair[1]-groups.boys):"";
   const status=closedDay?"closed":count>goal?"over":!goal?"closed":!count?"empty":count<goal?"partial":"full";
   const caption={over:"Nad kapacitou o "+(count-goal),closed:closedDay?"Zavřeno":"Bez plánu",empty:"Chybí "+goal,partial:"Chybí "+(goal-count),full:"Obsazeno"}[status];
   return {pair,count,goal,status,caption,imbalance,closedDay,groups,custom:Boolean(override)};
@@ -64,6 +64,7 @@ const dayPeople = list => dayWorkers(list).map(([id,done])=>nameTag(memberOf(id)
 // One day in the calendar and in the week ahead. A phone has room only for the numbers.
 function dayCell(day,names=true) {
   const today=pragueTime().day, past=day<today;
+  const dayOff=dayOffLabel(day);
   const list=state.shifts.filter(onDay(day)), c=coverage(day,list);
   const missing=past?0:Math.max(0,c.goal-c.count);
   // Only those who can still be confirmed, the same people as in the detail of the day.
@@ -82,8 +83,8 @@ function dayCell(day,names=true) {
   ].filter(([on])=>on);
   const empty=!c.goal&&!c.count;
   return `<button type="button" class="day ${past?"past":""} ${empty?"off":""} ${day===today?"today":""}" data-day="${day}" aria-pressed="${tab==="kalendar"&&day===selectedDay}"
-    aria-label="${[dateLabel(day),...day===today?["dnes"]:[],empty?c.caption:c.count+" z "+c.goal+" míst",...flags.map(flag=>flag[4])].join(", ")}">
-    <span class="day-top"><b>${Number(day.slice(8))}</b>${empty?`<span class="capacity wide">${c.closedDay?"zavřeno":"bez plánu"}</span>`:
+    aria-label="${[dateLabel(day),dayOff,...day===today?["dnes"]:[],empty?c.caption:c.count+" z "+c.goal+" míst",...flags.map(flag=>flag[4])].filter(Boolean).join(", ")}">
+    <span class="day-top"><b${dayOff?' class="day-off"':""}>${Number(day.slice(8))}</b>${empty?`<span class="capacity wide">${c.closedDay?"zavřeno":"bez plánu"}</span>`:
       `<span class="capacity ${missing?"warn":""}">${c.count}/${c.goal}</span>`}</span>
     ${empty?"":places(c.count,c.goal)}
     ${flags.map(([,tone,sign,short,text])=>`<span class="flag ${tone} ${short?"":"wide"}">${sign?icon(sign):""}<span class="short">${short}</span><span class="wide">${text}</span></span>`).join("")}
@@ -92,7 +93,7 @@ function dayCell(day,names=true) {
 // What stands around a name.
 const peopleLegend = (style="") => [...Object.keys(duties).map(dutyTag),groupKey("girls","Holky"),groupKey("boys","Kluci")]
   .map(item=>`<span class="${style}">${item}</span>`).join("");
-const calendarLegend = () => `<div class="legend"><span>${places(2,3)}obsazená a volná místa</span><span>${places(1,0)}nad plán</span>${peopleLegend("wide")}</div>`;
+const calendarLegend = () => `<div class="legend">${dayOffLegend}<span>${places(2,3)}obsazená a volná místa</span><span>${places(1,0)}nad plán</span>${peopleLegend("wide")}</div>`;
 
 /* Things to decide, the same in the overview and in the calendar */
 
@@ -371,6 +372,7 @@ function calendarPage() {
   return `${pageHead("Kalendář",`<div class="actions">${planned&&month!==today.slice(0,7)?`<button type="button" data-day="${today}">Dnes</button>`:""}${monthSwitch(planMonths(),month,"month")}</div>`)}
     <div class="manager-layout"><section class="panel manager-calendar"><div class="calendar ${workweek?"workweek":""}">${dayNames}${"<span></span>".repeat(offset)}${days.map(day=>dayCell(day,names(day))).join("")}</div>${calendarLegend()}</section>
     <section class="panel manager-detail"><h2 tabindex="-1">${dateLabel(selectedDay)}${selectedDay===today?'<span class="count ok">dnes</span>':""}</h2>
+      ${dayOffNote(selectedDay)}
       ${locked()?`<p>${icon("lock")}Měsíc je uzavřený.</p>`:""}${dayFacts(c)}
       ${applicants}${dayShifts(state.shifts,applicants)}${daySettings(c)}</section></div>
     ${weekPanel()}`;

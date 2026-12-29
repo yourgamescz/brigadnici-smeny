@@ -110,7 +110,7 @@ function weekPair(plan, day) {
 function capacityOn(plan, day) {
   const pair = plan.capacity.days[day] || weekPair(plan, day);
   const closed = Boolean(plan.capacity.closedDays?.[day]);
-  return {closed, goal:closed ? 0 : pair[0] + pair[1]};
+  return {closed, pair, goal:closed ? 0 : pair[0] + pair[1]};
 }
 
 // Everybody takes one place, no matter what they do and how many shifts they have.
@@ -192,7 +192,7 @@ function closeOfferRequests(plan,shift,selectedId) {
 
 function workerCrew(plan,actor,now) {
   const ownDays=new Set(plan.shifts.filter(s=>s.status==="confirmed"&&s.worker===actor.id).map(s=>s.day));
-  const names=new Map(plan.members.map(person=>[person.id,person.name]));
+  const peopleById=new Map(plan.members.map(person=>[person.id,person]));
   const byDay=new Map();
   for(const day of plannableDays(plan)){
     if(ownDays.has(day)||(!plan.closed[day.slice(0,7)]&&(actor.limitWindow===false||availableWindow(day,1440,now))))
@@ -205,10 +205,15 @@ function workerCrew(plan,actor,now) {
     members.get(shift.worker).add(["returns","labels"].includes(shift.duty)?shift.duty:"packing");
   }
   return Object.fromEntries([...byDay].map(([day,members])=>{
-    const {closed,goal}=capacityOn(plan,day);
+    const {closed,goal,pair}=capacityOn(plan,day);
     const people=[...members].map(([id,duties])=>({
-      name:id===actor.id?"Ty":names.get(id)||"Člen týmu",duties:[...duties]
+      name:id===actor.id?"Ty":peopleById.get(id)?.name||"Člen týmu",duties:[...duties]
     }));
+    if(goal>0 && people.length>=goal) {
+      const girls=[...members.keys()].filter(id=>peopleById.get(id)?.group==="girls").length;
+      const shortage=[Math.max(0,pair[0]-girls),Math.max(0,pair[1]-(people.length-girls))];
+      if(shortage.some(Boolean)) return [day,{people,limit:goal,closed,shortage}];
+    }
     return [day,{people,limit:goal,closed}];
   }));
 }

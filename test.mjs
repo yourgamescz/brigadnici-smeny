@@ -1958,6 +1958,36 @@ env.STAFF_LOGIN_ENABLED="yes";
 }
 
 {
+  const holiday="2027-03-26", weekend="2027-03-27";
+  const manager=await login();
+  const {members}=await write(manager,"addMember",{email:"ukazka@example.invalid",name:"Test směny",group:"girls"});
+  const worker=members.at(-1).id;
+  await write(manager,"dayCapacity",{day:holiday,pair:[0,1]});
+  assert.equal((await read(helper)).crew[holiday].shortage,undefined);
+  for(const [start,end] of [["08:00","10:00"],["11:00","13:00"]])
+    await write(manager,"assign",{day:holiday,worker,start,end});
+  const man=await write(manager,"assign",{day:weekend,worker,start:"08:00",end:"10:00"});
+  assert.ok(man.shifts.some(s=>s.day===weekend&&s.status==="confirmed"));
+  const workerState=await read(helper);
+  assert.deepEqual(workerState.crew[holiday].shortage,[0,1]);
+  assert.deepEqual(workerState.crew[holiday].people,[{name:"Test směny",duties:["packing"]}]);
+  assert.equal(workerState.crew[weekend].shortage,undefined);
+  const {run,tap,view}=await openPage(`?pohled=brigadnik&cast=pridat&den=${holiday}`,workerState);
+  assert.equal(run('dayOffLabel("2027-03-26")'),"Velký pátek");
+  assert.equal(run('dayOffLabel("2027-03-29")'),"Velikonoční pondělí");
+  assert.equal(run('dayOffLabel("2028-04-14")'),"Velký pátek");
+  assert.equal(run('dayOffLabel("2028-04-17")'),"Velikonoční pondělí");
+  assert.equal(run('dayOffLabel("2027-03-27")'),"Víkend");
+  assert.equal(run('dayOffLabel("2027-01-01")'),"Svátek");
+  assert.equal(run('dayOffLabel("2027-03-30")'),"");
+  assert.match(view.innerHTML,/data-pick="2027-03-26"[^>]+Velký pátek[^>]+Chybí 1 kluk[^>]*><b class="day-off"/);
+  tap({pick:holiday});
+  assert.match(view.innerHTML,/Obsazeno, ale chybí 1 kluk/);
+  assert.match(view.innerHTML,/Přesto se přihlásit/);
+  console.log("Calendar holidays are visual and workers see the aggregate staffing shortage OK");
+}
+
+{
   assert.deepEqual(wrongMails,[]);
   assert.deepEqual([...looks].sort((a,b)=>a.localeCompare(b,"cs")),["Nová směna","Nová žádost o registraci","Nová žádost o směnu","Potvrzená směna","Potvrzené směny","Přihlašovací kód",
     "Registrace schválena","Směna zrušena","Urgentní · Žádost o zrušení směny","Volná směna","Volné směny","Zadej si směny na duben 2027","Zadej si směny na květen 2027",
