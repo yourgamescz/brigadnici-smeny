@@ -1,0 +1,2 @@
+ALTER TABLE capacity_days
+ADD COLUMN opened INTEGER NOT NULL DEFAULT 0 CHECK (opened IN (0, 1));

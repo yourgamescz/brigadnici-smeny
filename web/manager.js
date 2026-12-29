@@ -17,7 +17,7 @@ function shortName(name="Bez jména") {
   return (state.members||[]).filter(person=>person.active && person.name && shorten(person.name)===shorten(name)).length>1 ? name : shorten(name);
 }
 const archivedWorker = id => state.members?.some(person=>person.id===id && (person.active===false || !isWorker(person)));
-const pendingAvailability = () => state.availability.filter(a=>!locked(a.day) && !archivedWorker(a.worker));
+const pendingAvailability = () => state.availability.filter(a=>!locked(a.day) && !dayIsClosed(state.capacity,a.day) && !archivedWorker(a.worker));
 const inMonth = item => item.day.startsWith(month+"-");
 const plannedShifts = () => state.shifts.filter(s=>s.status==="confirmed" && inMonth(s)).sort(compare);
 const monthShifts = item => plural(state.shifts.filter(s=>s.worker===item.worker && s.status==="confirmed" && s.day.startsWith(item.day.slice(0,8))).length,"směna","směny","směn")+" za měsíc";
@@ -33,7 +33,7 @@ function coverage(day,list) {
   const weekday=(new Date(day+"T12:00:00").getDay()+6)%7;
   const override=capacity?.days[day];
   const pair=override||capacity?.past?.[day]||state.closed?.[day.slice(0,7)]?.week?.[weekday]||capacity?.week[weekday]||[0,0];
-  const closedDay=Boolean(capacity?.closedDays?.[day]);
+  const closedDay=dayIsClosed(capacity,day);
   const goal=closedDay?0:pair[0]+pair[1];
   const assigned=list.filter(s=>s.day===day && s.status==="confirmed");
   // Everybody takes one place, no matter what they do and how many shifts they have.
@@ -64,7 +64,7 @@ const dayPeople = list => dayWorkers(list).map(([id,done])=>nameTag(memberOf(id)
 // One day in the calendar and in the week ahead. A phone has room only for the numbers.
 function dayCell(day,names=true) {
   const today=pragueTime().day, past=day<today;
-  const dayOff=dayOffLabel(day);
+  const special=calendarDay(day);
   const list=state.shifts.filter(onDay(day)), c=coverage(day,list);
   const missing=past?0:Math.max(0,c.goal-c.count);
   // Only those who can still be confirmed, the same people as in the detail of the day.
@@ -83,8 +83,8 @@ function dayCell(day,names=true) {
   ].filter(([on])=>on);
   const empty=!c.goal&&!c.count;
   return `<button type="button" class="day ${past?"past":""} ${empty?"off":""} ${day===today?"today":""}" data-day="${day}" aria-pressed="${tab==="kalendar"&&day===selectedDay}"
-    aria-label="${[dateLabel(day),dayOff,...day===today?["dnes"]:[],empty?c.caption:c.count+" z "+c.goal+" míst",...flags.map(flag=>flag[4])].filter(Boolean).join(", ")}">
-    <span class="day-top"><b${dayOff?' class="day-off"':""}>${Number(day.slice(8))}</b>${empty?`<span class="capacity wide">${c.closedDay?"zavřeno":"bez plánu"}</span>`:
+    aria-label="${[dateLabel(day),special?.label,...day===today?["dnes"]:[],c.closedDay?"zavřeno pro nové směny":"",empty?c.closedDay?"":c.caption:c.count+" z "+c.goal+" míst",...flags.map(flag=>flag[4])].filter(Boolean).join(", ")}">
+    <span class="day-top">${calendarDate(Number(day.slice(8)),special,c.closedDay)}${empty?`<span class="capacity wide">${c.closedDay?"zavřeno":"bez plánu"}</span>`:
       `<span class="capacity ${missing?"warn":""}">${c.count}/${c.goal}</span>`}</span>
     ${empty?"":places(c.count,c.goal)}
     ${flags.map(([,tone,sign,short,text])=>`<span class="flag ${tone} ${short?"":"wide"}">${sign?icon(sign):""}<span class="short">${short}</span><span class="wide">${text}</span></span>`).join("")}
@@ -93,7 +93,7 @@ function dayCell(day,names=true) {
 // What stands around a name.
 const peopleLegend = (style="") => [...Object.keys(duties).map(dutyTag),groupKey("girls","Holky"),groupKey("boys","Kluci")]
   .map(item=>`<span class="${style}">${item}</span>`).join("");
-const calendarLegend = () => `<div class="legend">${dayOffLegend}<span>${places(2,3)}obsazená a volná místa</span><span>${places(1,0)}nad plán</span>${peopleLegend("wide")}</div>`;
+const calendarLegend = () => `<div class="legend">${calendarDayLegend}${closedDayLegend()}<span>${places(2,3)}obsazená a volná místa</span><span>${places(1,0)}nad plán</span>${peopleLegend("wide")}</div>`;
 
 /* Things to decide, the same in the overview and in the calendar */
 
@@ -120,7 +120,7 @@ function cancellation(s) {
   const r=state.requests.find(x=>x.id===s.pending);
   return `<p><small>Důvod</small>${escapeText(r.reason)}</p>
     <p class="hint">Žádost přišla ${requestTime(r.requested)}, ${leadTime(r)}.</p>
-    <div class="actions">${button("grantCancellation",s.id,"Schválit zrušení","primary")}
+    <div class="actions">${dayIsClosed(state.capacity,s.day)?"":button("grantCancellation",s.id,"Schválit zrušení","primary")}
     ${button("cancelWithoutReplacement",s.id,"Schválit bez náhrady")}
     ${button("denyCancellation",s.id,"Zamítnout")}</div>`;
 }
@@ -281,7 +281,7 @@ function dayFacts(c) {
     const plan=c.closedDay?0:c.pair[index];
     return c.groups[key]||plan?groupKey(key,`${label} ${c.groups[key]}/${plan}`):"";
   };
-  return `<div class="split"><span>${icon("people")}Obsazeno <strong>${c.count}/${c.goal}</strong></span><span class="${{full:"ok",closed:"quiet"}[c.status]||"warn"}">${c.caption}</span></div>
+  return `<div class="split"><span>${icon("people")}Obsazeno <strong>${c.count}/${c.goal}</strong></span><span class="${{full:"ok",closed:"quiet"}[c.status]||"warn"}">${c.closedDay?"Zavřeno pro nové směny":c.caption}</span></div>
     ${c.goal||c.count?places(c.count,c.goal):""}
     <p class="facts">${group("girls","Holky",0)}${group("boys","Kluci",1)}</p>
     <p class="facts">${dutyCounts(dayWorkers(state.shifts.filter(onDay(selectedDay))).map(([,done])=>done))}</p>
@@ -308,7 +308,7 @@ function daySettings(c) {
     ${c.closedDay?"":fold("open-"+selectedDay,"plus","Přidat směnu",newShiftForm())}
     ${c.closedDay?"":fold("capacity-"+selectedDay,"people",`Kapacita dne${c.custom?" · upravená":""}`,`<form data-action="dayCapacity">${capHeader}${capacityFields("Tento den",c.pair)}
       <div class="actions"><button class="primary">Uložit jen pro tento den</button>${c.custom?button("resetCapacity","","Vrátit týdenní plán"):""}</div></form>`)}
-    ${button("toggleDayClosed","",icon("lock")+(c.closedDay?"Znovu otevřít den":"Zavřít den pro nové směny"),"fold-action")}`;
+    ${button("toggleDayClosed","",icon("lock")+(c.closedDay?"Otevřít den pro nové směny":"Zavřít den pro nové směny"),"fold-action")}`;
 }
 function dayApplicants() {
   const applicants=pendingAvailability().filter(onDay(selectedDay)).sort(compare);
@@ -365,14 +365,18 @@ function dayShifts(shifts,applicants) {
 function calendarPage() {
   const today=pragueTime().day, {offset,days}=monthDays(month), c=coverage(selectedDay,state.shifts), applicants=locked()?"":dayApplicants();
   const planned=today>=state.firstDay&&today<=state.lastDay;
-  const workweek=days.every((day,index)=>(offset+index)%7<5 || coverage(day,state.shifts).caption==="Bez plánu");
+  const workweek=days.every((day,index)=>{
+    if((offset+index)%7<5) return true;
+    const {goal,count}=coverage(day,state.shifts);
+    return !goal&&!count;
+  });
   // In the running month the weeks which are over show only numbers, so that this week is on the first screen.
   const monday=addDays(today,-(new Date(today+"T12:00:00").getDay()+6)%7);
   const names=day=>month!==today.slice(0,7) || day>=monday;
   return `${pageHead("Kalendář",`<div class="actions">${planned&&month!==today.slice(0,7)?`<button type="button" data-day="${today}">Dnes</button>`:""}${monthSwitch(planMonths(),month,"month")}</div>`)}
     <div class="manager-layout"><section class="panel manager-calendar"><div class="calendar ${workweek?"workweek":""}">${dayNames}${"<span></span>".repeat(offset)}${days.map(day=>dayCell(day,names(day))).join("")}</div>${calendarLegend()}</section>
     <section class="panel manager-detail"><h2 tabindex="-1">${dateLabel(selectedDay)}${selectedDay===today?'<span class="count ok">dnes</span>':""}</h2>
-      ${dayOffNote(selectedDay)}
+      ${calendarDayNote(selectedDay)}
       ${locked()?`<p>${icon("lock")}Měsíc je uzavřený.</p>`:""}${dayFacts(c)}
       ${applicants}${dayShifts(state.shifts,applicants)}${daySettings(c)}</section></div>
     ${weekPanel()}`;

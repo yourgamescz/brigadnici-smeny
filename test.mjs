@@ -236,6 +236,7 @@ for (const mode of ["vedouci","brigadnik"]) {
 }
 await write(desktop,"shift",times);
 assert.equal(mails.length,4);
+await write(desktop,"setDayClosed",{day:"2027-01-16",closed:false});
 globalThis.fetch=async()=>{throw new Error("offline")};
 assert.equal((await write(helper,"availability",{...times,day:"2027-01-16"})).notification,"later");
 assert.equal((await read(desktop)).availability[0].day,"2027-01-16");
@@ -243,6 +244,7 @@ console.log("Both notifications, recipient, time, links, duplicate prevention an
 const batch=[];
 globalThis.fetch=async (_,options)=>{batch.push(JSON.parse(options.body));return {ok:true}};
 const entries=Array.from({length:28},(_,i)=>({...times,day:"2027-02-"+String(i+1).padStart(2,"0")}));
+for(const {day} of entries.filter((_,index)=>index%7>=5)) await write(desktop,"setDayClosed",{day,closed:false});
 const baseline=await read(phone);
 for (const invalid of [[],[entries[0],{...entries[1],start:""}],[entries[0],{...entries[1],end:"07:00"}],[entries[0],entries[0]],[entries[0],{...times,day:"2027-01-16"}]]) {
   await write(helper,"availability",{entries:invalid},400);
@@ -720,6 +722,7 @@ console.log("Mandatory reason, pending/approved/denied requests and private hist
  await write(desktop,"reopenHours",{id,day:"2027-08-01"},423);
  await write(desktop,"shift",{day,start:"16:00",end:"17:00"},423);
  await write(desktop,"dayCapacity",{day,pair:[1,1]},423);
+ await write(desktop,"setDayClosed",{day:"2027-07-31",closed:false},423);
  const rev=(await read(desktop)).revision;
  await act(2,two,{action:"availability",entries:[{...times,day:"2027-08-02"},{...times,day:"2027-07-02"}]},423);
  assert.equal((await read(desktop)).revision,rev);
@@ -1577,7 +1580,7 @@ env.STAFF_LOGIN_ENABLED="yes";
   const [preview,approved,noted,open,waiting]=payload.shifts;
   assert.deepEqual([revision,firstDay,lastDay],[42,"2027-01-01","2027-12-31"]);
   assert.equal(plan.members.at(-1).id,account);
-  assert.deepEqual({...plan,members:workers(plan)},{...payload,capacity:{...payload.capacity,past:{}},registrations:payload.registrations.map(r=>({...r,group:"boys"})),
+  assert.deepEqual({...plan,members:workers(plan)},{...payload,capacity:{...payload.capacity,past:{},openedDays:{}},registrations:payload.registrations.map(r=>({...r,group:"boys"})),
     muted:[], extras:[],
     members:[{...payload.members[0],role:"worker",muted:[]},{...payload.members[1],role:"worker",group:"boys",hourlyRate:null,rateHistory:[],muted:[]}],
     availability:[{...payload.availability[0],worker:"preview"},payload.availability[1]],
@@ -1916,7 +1919,7 @@ env.STAFF_LOGIN_ENABLED="yes";
   assert.deepEqual(Object.keys(seen).sort(),["availability","capacity","closed","firstDay","lastDay","members","revision","role","shifts"]);
   assert.deepEqual(seen.availability,[]);
   assert.ok(seen.shifts.length&&seen.members.length);
-  assert.equal(seen.shifts.length,plan.shifts.length);
+  assert.deepEqual(seen.shifts.map(s=>s.id),plan.shifts.filter(s=>s.status!=="open"||s.day!=="2027-12-16").map(s=>s.id));
   const only=(items,allowed)=>{for(const item of items) for(const key of Object.keys(item)) assert.ok(allowed.includes(key),key)};
   only(seen.shifts,["id","day","start","end","status","worker","duty"]);
   only(seen.members,["id","name","group","active","role"]);
@@ -1962,7 +1965,21 @@ env.STAFF_LOGIN_ENABLED="yes";
   const manager=await login();
   const {members}=await write(manager,"addMember",{email:"ukazka@example.invalid",name:"Test směny",group:"girls"});
   const worker=members.at(-1).id;
-  await write(manager,"dayCapacity",{day:holiday,pair:[0,1]});
+  const morning={start:"08:00",end:"10:00"};
+  const closed=await write(manager,"dayCapacity",{day:holiday,pair:[0,1]});
+  for(const day of [holiday,weekend]) {
+    assert.equal((await read(helper)).crew[day].closed,true);
+    await write(helper,"setDayClosed",{day,closed:false},403);
+    await write(helper,"availability",{day,...morning},400);
+    await write(manager,"assign",{day,worker,...morning},400);
+    await write(manager,"shift",{day,...morning},400);
+    const opened=await write(manager,"setDayClosed",{day,closed:false});
+    assert.equal(opened.capacity.openedDays[day],true);
+    assert.equal((await read(helper)).crew[day].closed,false);
+  }
+  const closedPage=await openPage(`?pohled=vedouci&cast=kalendar&den=${holiday}`,closed);
+  assert.match(closedPage.view.innerHTML,/Otevřít den pro nové směny/);
+  assert.doesNotMatch(closedPage.view.innerHTML,/form[^>]*data-action="shift"/);
   assert.equal((await read(helper)).crew[holiday].shortage,undefined);
   for(const [start,end] of [["08:00","10:00"],["11:00","13:00"]])
     await write(manager,"assign",{day:holiday,worker,start,end});
@@ -1973,21 +1990,40 @@ env.STAFF_LOGIN_ENABLED="yes";
   assert.deepEqual(workerState.crew[holiday].people,[{name:"Test směny",duties:["packing"]}]);
   assert.equal(workerState.crew[weekend].shortage,undefined);
   const {run,tap,view}=await openPage(`?pohled=brigadnik&cast=pridat&den=${holiday}`,workerState);
-  assert.equal(run('dayOffLabel("2027-03-26")'),"Velký pátek");
-  assert.equal(run('dayOffLabel("2027-03-29")'),"Velikonoční pondělí");
-  assert.equal(run('dayOffLabel("2028-04-14")'),"Velký pátek");
-  assert.equal(run('dayOffLabel("2028-04-17")'),"Velikonoční pondělí");
-  assert.equal(run('dayOffLabel("2027-03-27")'),"Víkend");
-  assert.equal(run('dayOffLabel("2027-01-01")'),"Svátek");
-  assert.equal(run('dayOffLabel("2027-03-30")'),"");
-  assert.match(view.innerHTML,/data-pick="2027-03-26"[^>]+Velký pátek[^>]+Chybí 1 kluk[^>]*><b class="day-off"/);
+  assert.equal(run('calendarDay("2027-03-26").label'),"Velký pátek");
+  assert.equal(run('calendarDay("2027-03-29").label'),"Velikonoční pondělí");
+  assert.equal(run('calendarDay("2028-04-14").label'),"Velký pátek");
+  assert.equal(run('calendarDay("2028-04-17").label'),"Velikonoční pondělí");
+  assert.equal(run('calendarDay("2027-03-27").kind'),"weekend");
+  assert.equal(run('calendarDay("2027-05-01").kind'),"holiday");
+  assert.equal(run('calendarDay("2027-03-30")'),null);
+  assert.match(view.innerHTML,/data-pick="2027-03-26"[^>]+Velký pátek[^>]+Chybí 1 kluk[^>]*><span class="day-date"><b class="holiday"/);
   assert.match(view.innerHTML,/data-pick="2027-03-26"[^>]*>[\s\S]*?<span class="slot shortage boys">−1<\/span>/);
   assert.match(run(`state.crew["${holiday}"].shortage=[2,0]; workerCalendar()`),/<span class="slot shortage girls">−2<\/span>/);
   run(`state.crew["${holiday}"].shortage=[0,1]`);
   tap({pick:holiday});
   assert.match(view.innerHTML,/Obsazeno, ale chybí 1 kluk/);
   assert.match(view.innerHTML,/Přesto se přihlásit/);
-  console.log("Calendar holidays are visual and workers see the aggregate staffing shortage OK");
+  const {availability}=await write(helper,"availability",{day:weekend,start:"11:00",end:"14:00"});
+  const pending=availability.at(-1);
+  const offer=(await write(manager,"shift",{day:weekend,start:"11:00",end:"13:00"})).shifts.at(-1);
+  await write(manager,"setDayClosed",{day:weekend,closed:true});
+  const after=await read(helper);
+  assert.equal(after.crew[weekend].closed,true);
+  assert.ok(after.availability.some(a=>a.id===pending.id));
+  assert.ok(!after.shifts.some(s=>s.id===offer.id));
+  await write(helper,"requestOffer",{id:offer.id},400);
+  await write(manager,"approve",{entries:[{id:pending.id,start:"11:00",end:"13:00"}]},400);
+  const confirmed=man.shifts.find(s=>s.day===holiday&&s.status==="confirmed");
+  await write(manager,"reschedule",{id:confirmed.id,day:weekend,start:"12:00",end:"14:00"},400);
+  assert.ok((await read(manager)).shifts.some(s=>s.day===weekend&&s.status==="confirmed"));
+  const closedWorker=await openPage(`?pohled=brigadnik&cast=pridat&den=${weekend}`,after);
+  closedWorker.tap({pick:weekend});
+  assert.match(closedWorker.view.innerHTML,/Den je zavřený pro nové směny/);
+  assert.doesNotMatch(closedWorker.view.innerHTML,/data-action="toggleDraftDay"/);
+  await write(manager,"setDayClosed",{day:weekend,closed:false});
+  await write(helper,"requestOffer",{id:offer.id});
+  console.log("Holidays and weekends close by default, can reopen, and preserve existing shifts OK");
 }
 
 {

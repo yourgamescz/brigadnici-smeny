@@ -123,11 +123,12 @@ function loadPlan(db) {
     const byParent = Map.groupBy(db.prepare(`SELECT * FROM ${children.table} ORDER BY ${children.parent},${children.order}`).all(), row => row[children.parent]);
     for (const item of plan[field]) item[children.field] = (byParent.get(item.id) || []).map(children.fromRow);
   }
-  plan.capacity = {week:db.prepare("SELECT girls,boys FROM capacity_week ORDER BY weekday").all().map(({girls, boys}) => [girls, boys]), days:{}, closedDays:{},
+  plan.capacity = {week:db.prepare("SELECT girls,boys FROM capacity_week ORDER BY weekday").all().map(({girls, boys}) => [girls, boys]), days:{}, closedDays:{}, openedDays:{},
     past:Object.fromEntries(db.prepare("SELECT * FROM capacity_past ORDER BY day").all().map(({day, girls, boys}) => [day, [girls, boys]]))};
-  for (const {day, girls, boys, closed} of db.prepare("SELECT * FROM capacity_days ORDER BY day").all()) {
+  for (const {day, girls, boys, closed, opened} of db.prepare("SELECT * FROM capacity_days ORDER BY day").all()) {
     if (girls !== null) plan.capacity.days[day] = [girls, boys];
     if (closed) plan.capacity.closedDays[day] = true;
+    if (opened) plan.capacity.openedDays[day] = true;
   }
   plan.closed = Object.fromEntries(db.prepare("SELECT * FROM closed_months ORDER BY month").all().map(row =>
     [row.month, {at:row.closed_at, version:row.version, report:JSON.parse(row.report), week:JSON.parse(row.week)}]));
@@ -158,7 +159,7 @@ function snapshot(plan) {
       return [item.id, {row, rows, text:JSON.stringify([row, rows])}];
     }));
   }
-  return {records, week:JSON.stringify(plan.capacity.week), days:JSON.stringify([plan.capacity.days, plan.capacity.closedDays]),
+  return {records, week:JSON.stringify(plan.capacity.week), days:JSON.stringify([plan.capacity.days, plan.capacity.closedDays, plan.capacity.openedDays]),
     closed:new Map(Object.entries(plan.closed).map(([month, value]) => [month, JSON.stringify(value)])),
     logged:plan.monthLog.length, invite:plan.invite};
 }
@@ -182,10 +183,11 @@ function savePlan(db, before, plan, revision) {
     setSetting(db, "week_revision", revision);
   }
   if (after.days !== before.days) {
-    const {days, closedDays} = plan.capacity;
+    const {days, closedDays, openedDays} = plan.capacity;
     db.exec("DELETE FROM capacity_days");
-    for (const day of new Set([...Object.keys(days), ...Object.keys(closedDays)])) {
-      upsert(db, "capacity_days", "day", {day, girls:days[day]?.[0], boys:days[day]?.[1], closed:Number(Boolean(closedDays[day]))});
+    for (const day of new Set([...Object.keys(days), ...Object.keys(closedDays), ...Object.keys(openedDays)])) {
+      upsert(db, "capacity_days", "day", {day, girls:days[day]?.[0], boys:days[day]?.[1],
+        closed:Number(Boolean(closedDays[day])), opened:Number(Boolean(openedDays[day]))});
     }
   }
   for (const month of before.closed.keys()) if (!after.closed.has(month)) db.prepare("DELETE FROM closed_months WHERE month=?").run(month);

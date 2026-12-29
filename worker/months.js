@@ -54,5 +54,6 @@ function monthAction(plan,data) {
 function frozenRecords(plan) {
   const locked=entry=>plan.closed[entry.day.slice(0,7)];
   return JSON.stringify([plan.shifts.filter(locked),plan.availability.filter(locked),
-    plan.requests.filter(locked),plan.offerRequests.filter(locked),plan.outcomes.filter(locked),plan.extras.filter(locked),Object.entries(plan.capacity.days).filter(([day])=>locked({day})),Object.entries(plan.capacity.closedDays||{}).filter(([day])=>locked({day}))]);
+    plan.requests.filter(locked),plan.offerRequests.filter(locked),plan.outcomes.filter(locked),plan.extras.filter(locked),
+    ...[plan.capacity.days,plan.capacity.closedDays,plan.capacity.openedDays].map(days=>Object.entries(days).filter(([day])=>locked({day})))]);
 }

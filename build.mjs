@@ -9,7 +9,7 @@ async function concatenate(paths) {
 export const assets = Object.fromEntries(await Promise.all(
   ["index.html", "style.css", "login.html", "register.html", "invite-invalid.html", "account.js", "login.js", "manifest.webmanifest"].map(async (name) => [name, await sourceFile("web/" + name)]),
 ));
-assets["app.js"] = await concatenate(["shared", "manager", "worker", "app"].map(name => "web/" + name + ".js"));
+assets["app.js"] = await concatenate(["web/shared.js", "common/calendar.js", "web/manager.js", "web/worker.js", "web/app.js"]);
 const header = await sourceFile("web/header.html");
 for (const page of ["index.html", "login.html", "register.html", "invite-invalid.html"]) assets[page] = assets[page].replace("<!--header-->", header.trim());
 const binary = (name) => readFile(new URL("web/" + name, import.meta.url), "base64");
@@ -19,6 +19,6 @@ assets.fonts = Object.fromEntries(await Promise.all(
   (await readdir(new URL("web/fonts/", import.meta.url))).filter(name => name.endsWith(".woff2")).map(async name => [name, await binary("fonts/" + name)]),
 ));
 
-const source = await concatenate(["storage", "months", "excel", "planning", "message", "outbox", "notifications", "schedule", "rehearsal", "index"].map(name => "worker/" + name + ".js"));
+const source = await concatenate(["common/calendar.js", ...["storage", "months", "excel", "planning", "message", "outbox", "notifications", "schedule", "rehearsal", "index"].map(name => "worker/" + name + ".js")]);
 await mkdir(new URL("dist/server/", import.meta.url), { recursive: true });
 await writeFile(new URL("dist/server/index.js", import.meta.url), "const assets = " + JSON.stringify(assets) + ";\n" + source);

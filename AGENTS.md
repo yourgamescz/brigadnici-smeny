@@ -101,6 +101,7 @@ npm run nasadit  # nasadí main na ostrý provoz, jen na výslovný pokyn
 - **Rozpis je v tabulkách, pravidla pracují s objektem `plan`.** `loadPlan()` ho načte, pravidla ho změní v paměti a `savePlan()` zapíše jen záznamy, které se liší. Každá změna musí jít přes `schedule()`, jinak obejde kontrolu kolizí a zámek uzavřených měsíců.
 - **Místa a činnosti.** Kapacita je počet lidí na den a každý potvrzený člověk zabere jedno místo, ať dělá cokoli. Brigádník žádá jen o den a čas. Činnost určuje vedoucí při potvrzení a u volné směny se brigádníkovi neposílá.
 - **Kapacita dne** je jeho vlastní, jinak podle týdne. Změna týdne platí ode dneška, proběhlé dny si nesou to, co platilo (`weekPair()` na serveru, `coverage()` v prohlížeči).
+- **České svátky a víkendy** jsou zavřené pro nové směny a žádosti, dokud je vedoucí neotevře. Potvrzené směny i docházka zůstávají. Pravidlo `dayIsClosed()` je společné pro server i prohlížeč, výjimky jsou v `capacity_days`.
 - **Nový údaj** potřebuje sloupec v nové migraci a řádek v `toRow` i `fromRow` ve `worker/storage.js`. Bez toho se bez varování neuloží.
 - **Mezi načtením a uložením nesmí být `await`**, drží se transakce. E-maily posílej až přes `notify`.
 - **Kolize se hlásí u záznamu**, ne u celého rozpisu. Když akce pracuje s dalším záznamem, přidej jeho id do `outdated()`.

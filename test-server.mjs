@@ -176,7 +176,11 @@ const settings = (extra) => ({
   const cookie = signed.headers.get("set-cookie").split(";")[0];
   const roster = async () => (await ask("/api/schedule", undefined, { cookie })).json();
   const { revision, firstDay } = await roster();
-  const saved = await ask("/api/schedule", { revision, action: "shift", day: firstDay, start: "08:00", end: "12:00" }, { cookie });
+  const shift = { action: "shift", day: firstDay, start: "08:00", end: "12:00" };
+  assert.equal((await ask("/api/schedule", { revision, ...shift }, { cookie })).status, 400);
+  const opened = await ask("/api/schedule", { revision, action: "setDayClosed", day: firstDay, closed: false }, { cookie });
+  assert.equal(opened.status, 200);
+  const saved = await ask("/api/schedule", { revision: (await opened.json()).revision, ...shift }, { cookie });
   assert.equal(saved.status, 200);
   assert.doesNotMatch(log, /CF-Connecting-IP/);
   // Omezení podle adresy návštěvníka platí i za proxy.
@@ -198,7 +202,7 @@ const settings = (extra) => ({
   assert.match(makeBackup(), /v pořádku, směn 1/);
   const [backupName] = readdirSync(backups);
   assert.equal(readdirSync(backups).length, 1);
-  await ask("/api/schedule", { revision: revision + 1, action: "shift", day: firstDay, start: "13:00", end: "15:00" }, { cookie });
+  await ask("/api/schedule", { revision: (await saved.json()).revision, ...shift, start: "13:00", end: "15:00" }, { cookie });
   assert.equal((await roster()).shifts.length, 2);
   assert.equal(await stop(server), 0);
   for (const suffix of ["", "-wal", "-shm"]) rmSync(env.DATABASE_PATH + suffix, { force: true });

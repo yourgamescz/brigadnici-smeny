@@ -25,7 +25,8 @@
   --blue:#8fc3f7;   --blue-line:#5596d6;
   --red:#ff9ea6;    --red-line:#cc5863;
   --girls:#f07f95;  --boys:#5fa3ee;
-  --day-off:#d6b7ed;
+  --holiday:#efcb68;
+  --weekend:#d6b7ed;
   /* Packing is green like everything confirmed, the other duties have their own colour. */
   --labels:#3fd8c6; --returns:#bd9bff;
   /* The slant comes from the logo: cells of a bar, small labels and the marks of girls and boys. */
@@ -309,6 +310,8 @@ dd{margin:0;font-weight:600}
 .day .meter i{height:6px}
 .day .icon{width:1.1em;height:1.1em;margin-right:.3em}
 .day-top{display:flex;align-items:baseline;justify-content:space-between;gap:4px}
+.day-date{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.day-date .icon{flex:none;width:.9em;height:.9em;margin:0;color:var(--muted)}
 .capacity{font-size:.95rem;font-weight:600;white-space:nowrap}
 .flag{display:flex;font-weight:600}
 .flag .icon{flex:none;margin-top:.15em}
@@ -327,11 +330,13 @@ dd{margin:0;font-weight:600}
 .day.past:not(.off){background:rgb(255 255 255/.03)}
 .day.past:not(.off):hover{background:var(--raised)}
 .day.today b{margin-left:-4px;padding:0 9px;background:var(--accent);clip-path:var(--slant);color:var(--on-accent)}
-.day-off{color:var(--day-off)}
-.day.today b.day-off{background:var(--day-off)}
+.holiday{color:var(--holiday)}
+.weekend{color:var(--weekend)}
+.day.today b.holiday{background:var(--holiday)}
+.day.today b.weekend{background:var(--weekend)}
 .day[aria-pressed=true]{border-color:var(--accent)}
 .legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin-top:14px;font-size:.85rem;color:var(--muted)}
-.legend .day-off{margin-right:6px}
+.legend :is(.holiday,.weekend){font-weight:600}
 .legend .meter{display:inline-flex;margin-right:8px;vertical-align:.05em}
 .legend .meter i{flex:none;width:8px}
 
@@ -398,6 +403,7 @@ dd{margin:0;font-weight:600}
 .picker .day[aria-current]{outline:2px solid var(--text);outline-offset:1px}
 .picker .day[aria-pressed=true]{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
 .picker .day[aria-pressed=true] :is(.slot,i.on){color:inherit}
+.picker .day[aria-pressed=true] .day-date .icon{color:inherit}
 .picker .day[aria-pressed=true] .shortage{color:var(--group);background:var(--page);border-radius:var(--radius);padding-inline:3px}
 .picker .day[aria-pressed=true] .icon{stroke:currentColor}
 .picker .day[aria-pressed=true] i.free{color:rgb(0 0 0/.22)}

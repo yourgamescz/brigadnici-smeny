@@ -109,7 +109,7 @@ function weekPair(plan, day) {
 }
 function capacityOn(plan, day) {
   const pair = plan.capacity.days[day] || weekPair(plan, day);
-  const closed = Boolean(plan.capacity.closedDays?.[day]);
+  const closed = dayIsClosed(plan.capacity,day);
   return {closed, pair, goal:closed ? 0 : pair[0] + pair[1]};
 }
 
@@ -137,8 +137,11 @@ function setCapacity(plan,data) {
   if(!plannable(plan,day)) return "Neplatné datum.";
   if(data.action==="setDayClosed") {
     if(typeof data.closed!=="boolean")return "Neplatný stav dne.";
-    if(data.closed)plan.capacity.closedDays[day]=true;
-    else delete plan.capacity.closedDays[day];
+    delete plan.capacity.closedDays[day];
+    delete plan.capacity.openedDays[day];
+    if(calendarDay(day)) {
+      if(!data.closed)plan.capacity.openedDays[day]=true;
+    } else if(data.closed) plan.capacity.closedDays[day]=true;
   } else if(data.action==="resetCapacity") delete plan.capacity.days[day];
   else if(valid(data.pair)) plan.capacity.days[day]=data.pair;
   else return "Zadej nezáporné celé počty.";
@@ -152,7 +155,7 @@ const confirmedConflict = (plan, worker, slot) => plan.shifts.some(s =>
 );
 
 function candidates(plan,shift) {
-  if (shift.status !== "open" || plan.capacity.closedDays?.[shift.day] || plan.closed[shift.day.slice(0,7)]) return [];
+  if (shift.status !== "open" || dayIsClosed(plan.capacity,shift.day) || plan.closed[shift.day.slice(0,7)]) return [];
   const interests = plan.offerRequests.filter(r => r.shift === shift.id && r.status === "pending")
     .sort((a,b) => a.requestedAt - b.requestedAt);
   const available = shift.absent ? plan.availability.filter(a =>
@@ -170,7 +173,7 @@ function candidates(plan,shift) {
 
 function offerRequestProblem(plan,shift,actor,now=pragueNow()) {
   if (shift?.status !== "open" || shift.absent === actor.id ||
-      plan.capacity.closedDays?.[shift.day] || plan.closed[shift.day.slice(0,7)]) {
+      dayIsClosed(plan.capacity,shift.day) || plan.closed[shift.day.slice(0,7)]) {
     return "Tato nabídka už není dostupná.";
   }
   if (actor.limitWindow!==false && !availableWindow(shift.day,shift.start,now)) {
@@ -221,7 +224,8 @@ function workerCrew(plan,actor,now) {
 // Who comes when and what is free, for somebody who only looks. Whatever is not listed here stays with the managers:
 // e-mails, rates, attendance, reasons and requests.
 function projectOverview(plan) {
-  const shifts=plan.shifts.map(({id,day,start,end,status,worker,duty})=>({id,day,start,end,status,worker,duty}));
+  const shifts=plan.shifts.filter(s=>s.status!=="open" || !dayIsClosed(plan.capacity,s.day))
+    .map(({id,day,start,end,status,worker,duty})=>({id,day,start,end,status,worker,duty}));
   const planned=new Set(shifts.map(shift=>shift.worker));
   return {
     role:"viewer", firstDay:plan.firstDay, lastDay:plan.lastDay, capacity:plan.capacity,
@@ -309,8 +313,8 @@ function extraHours(plan,{action,id,worker,day,hours,reason}) {
 // The manager writes down somebody who agreed in another way, or who came without a plan.
 function assignShift(plan,{day,duty,worker},time) {
   if(!activeWorker(plan,worker))return "Vyber brigádníka ze seznamu.";
-  if(plan.capacity.closedDays?.[day])return "Tento den je zavřený.";
   if(!time||!plannable(plan,day))return "Zkontroluj datum a čas. Konec musí být po začátku.";
+  if(dayIsClosed(plan.capacity,day))return "Tento den je zavřený.";
   const shift={id:crypto.randomUUID(),day,...time,worker,status:"confirmed",confirmedAt:nowSeconds(),duty:duty??"packing",changes:[]};
   if(confirmedConflict(plan,worker,shift))return "V tomhle čase už má tenhle člověk jinou směnu.";
   // Nobody has to write the hours of a shift which is over, they are the ones just filled in. They still wait for approval.
@@ -354,7 +358,7 @@ function change(plan, data, actor) {
     if(!actor.manager||shift?.status!=="confirmed")return missing;
     if(shift.actual)return "Směna má zapsanou docházku.";
     if(!time||!plannable(plan,day))return invalid;
-    if(plan.capacity.closedDays?.[day])return "Tento den je zavřený.";
+    if(dayIsClosed(plan.capacity,day))return "Tento den je zavřený.";
     const next={day,...time};
     if(shifts.some(s=>s!==shift&&s.status==="confirmed"&&s.worker===shift.worker&&overlaps(s,next)))return conflict;
     if(shift.day===day&&shift.start===time.start&&shift.end===time.end)return "Čas směny se nezměnil.";
@@ -374,8 +378,8 @@ function change(plan, data, actor) {
   if(action==="assign") return assignShift(plan,data,time) || undefined;
   if(action==="editAvailability" && (!slot||slot.worker!==actor.id))return missing;
   if (["availability","editAvailability","shift"].includes(action)) {
-    if(plan.capacity.closedDays?.[day])return "Tento den je zavřený.";
     if (!time || !plannable(plan,day)) return invalid;
+    if(dayIsClosed(plan.capacity,day))return "Tento den je zavřený.";
     const item = {id:crypto.randomUUID(),day,...time};
     if (worker && shifts.some(s => s.worker===worker && s.status === "confirmed" && overlaps(s,item))) return conflict;
     if (action === "availability" || action==="editAvailability") {
@@ -413,7 +417,7 @@ function change(plan, data, actor) {
     if(shift.status==="open")closeOfferRequests(plan,shift);
     shifts.splice(shifts.indexOf(shift),1);
   } else if (action === "replace" && shift?.status === "open") {
-    if(plan.capacity.closedDays?.[shift.day])return "Tento den je zavřený.";
+    if(dayIsClosed(plan.capacity,shift.day))return "Tento den je zavřený.";
     const match=candidates(plan,shift).find(a=>a.id===data.slot);
     if(!match) return "Náhrada už není dostupná na celou směnu.";
     shift.worker=match.worker;
@@ -436,6 +440,7 @@ function change(plan, data, actor) {
     const record=plan.requests.find(r=>r.id===shift.pending && r.id===data.requestId &&
       r.status==="pending" && r.worker===shift.worker && r.shift===shift.id);
     if(!record) return "Tato žádost už není aktuální.";
+    if(action==="grantCancellation" && data.offer!==false && dayIsClosed(plan.capacity,shift.day)) return "Den je zavřený. Otevři ho, nebo zruš směnu bez náhrady.";
     record.decided=nowSeconds();
     delete shift.pending;
     if(action==="grantCancellation") {
