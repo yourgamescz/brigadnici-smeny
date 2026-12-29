@@ -1852,6 +1852,7 @@ env.STAFF_LOGIN_ENABLED="yes";
   }
   assert.match(await (await ask("/")).text(),/rel="apple-touch-icon" href="\/ikona-180.png">\s*<link rel="manifest"/);
   assert.equal((await ask("/")).headers.get("cache-control"),"no-store");
+  assert.equal((await ask("/")).headers.get("app-version"),assets.version);
   console.log("Signed-in account in the top bar, sign-out and fonts OK");
 }
 
@@ -1869,6 +1870,41 @@ env.STAFF_LOGIN_ENABLED="yes";
   run("ask=async()=>true");
   await run("window.reloadRoster()");
   assert.equal(reloaded,2);
+}
+{
+  // An open page loads a new version by itself, but never under somebody's hands and never with unsaved work.
+  assert.match(assets["app.js"],new RegExp(`^"use strict";\nconst appVersion = "${assets.version}";`));
+  const search="?pohled=brigadnik&cast=pridat&den=2027-01-21", stored=new Map();
+  const sessionStorage={getItem:key=>stored.get(key)??null,setItem:(key,value)=>stored.set(key,value),removeItem:key=>stored.delete(key)};
+  let version=assets.version, reloaded=0, top;
+  const open=()=>openPage(search,async()=>({ok:true,status:200,headers:new Headers({"App-Version":version}),
+    json:async()=>({...bounds,role:"worker",revision:1,shifts:[],availability:[],crew:{}})}),
+    {sessionStorage,location:{search,reload(){reloaded++}},window:{scrollY:120,addEventListener(){},scrollTo(x,y){top=y}}});
+  const {run}=await open();
+  await run("sync()");
+  assert.equal(reloaded,0);
+  version="new";
+  for(const [busy,free] of [['draft.set("2027-01-21",{day:"2027-01-21"})',"draft.clear()"],["dirty=true","dirty=false"],
+    ["asking=true","asking=false"],["saving=true","saving=false"],["touched=Date.now()","touched=Date.now()-16000"]]) {
+    run(busy);
+    await run("sync()");
+    assert.equal(reloaded,0,busy);
+    run(free);
+  }
+  run('opened.set("offers",true); hoursMonth="2026-12"');
+  await run("sync()");
+  assert.equal(reloaded,1);
+  // The page looks the same after the reload. When it did not bring the new version, it is not tried again.
+  const next=await open();
+  assert.equal(next.run('opened.get("offers")+hoursMonth'),"true2026-12");
+  assert.equal(top,120);
+  assert.equal(stored.size,0);
+  await next.run("sync()");
+  assert.equal(reloaded,1);
+  version="newer";
+  await next.run("sync()");
+  assert.equal(reloaded,2);
+  console.log("A new version loads by itself and only when nothing is lost OK");
 }
 
 {

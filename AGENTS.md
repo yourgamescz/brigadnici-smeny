@@ -98,6 +98,7 @@ npm run nasadit  # nasadí main na ostrý provoz, jen na výslovný pokyn
 ## Na co si dát pozor
 
 - **Soubory nejsou moduly.** `build.mjs` je spojí za sebe, takže sdílejí jeden globální prostor. Nepoužívej `import` a `export`, názvy musí být v rámci `worker/` a v rámci `web/` jedinečné. Nový soubor přidej do `build.mjs`.
+- **Novou verzi si otevřená stránka načte sama** (`takeNewVersion()`). Pozná ji podle hlavičky `App-Version`, kterou `build.mjs` počítá z obsahu stránky, stylů a skriptů. Počká, až na stránku 15 vteřin nikdo nesáhne a nebude v ní nic rozepsaného. Když přidáš místo, kde člověk něco rozepíše, musí o něm vědět `unsaved()`.
 - **Rozpis je v tabulkách, pravidla pracují s objektem `plan`.** `loadPlan()` ho načte, pravidla ho změní v paměti a `savePlan()` zapíše jen záznamy, které se liší. Každá změna musí jít přes `schedule()`, jinak obejde kontrolu kolizí a zámek uzavřených měsíců.
 - **Místa a činnosti.** Kapacita je počet lidí na den a každý potvrzený člověk zabere jedno místo, ať dělá cokoli. Brigádník žádá jen o den a čas. Činnost určuje vedoucí při potvrzení a u volné směny se brigádníkovi neposílá.
 - **Kapacita dne** je jeho vlastní, jinak podle týdne. Změna týdne platí ode dneška, proběhlé dny si nesou to, co platilo (`weekPair()` na serveru, `coverage()` v prohlížeči).

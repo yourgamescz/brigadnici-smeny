@@ -1,5 +1,6 @@
 const headers = {
   "Cache-Control": "no-store",
+  "App-Version": assets.version,
   "Referrer-Policy": "same-origin",
   "X-Content-Type-Options": "nosniff",
   "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'",

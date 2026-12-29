@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 
 const sourceFile = (name) => readFile(new URL(name, import.meta.url), "utf8");
@@ -12,6 +13,9 @@ export const assets = Object.fromEntries(await Promise.all(
 assets["app.js"] = await concatenate(["web/shared.js", "common/calendar.js", "web/manager.js", "web/worker.js", "web/app.js"]);
 const header = await sourceFile("web/header.html");
 for (const page of ["index.html", "login.html", "register.html", "invite-invalid.html"]) assets[page] = assets[page].replace("<!--header-->", header.trim());
+// Changes only when something the open page is made of changes. The page compares it with what the server says, see takeNewVersion().
+assets.version = createHash("sha256").update(["index.html", "style.css", "account.js", "app.js"].map((name) => assets[name]).join("\0")).digest("hex").slice(0, 12);
+assets["app.js"] = assets["app.js"].replace('"use strict";', `"use strict";\nconst appVersion = "${assets.version}";`);
 const binary = (name) => readFile(new URL("web/" + name, import.meta.url), "base64");
 assets.logo = await binary("gorila.webp");
 assets.icons = Object.fromEntries(await Promise.all(["ikona-180.png", "ikona-192.png", "ikona-512.png"].map(async (name) => ["/" + name, await binary(name)])));

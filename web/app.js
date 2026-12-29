@@ -55,15 +55,41 @@ function clearRemoteChange() {
   refreshButton.hidden = true;
 }
 const leaveWork = async (pending=dirty) => !pending || await ask("Zahodit rozepsané změny?","Rozpracované žádosti a změny se ještě neuložily.","Zahodit",true);
+const unsaved = () => dirty || draft.size>0 || Boolean(state?.availability?.some(a=>{
+  const edit = edits.get(a.id);
+  return edit && (!edit.selected || edit.start!==clock(a.start) || edit.end!==clock(a.end) || edit.duty);
+}));
 const reloadPageButton = document.querySelector("#reload-page");
 window.reloadRoster = async () => {
   if(saving || asking) return;
-  const editedRequests = state?.availability?.some(a=>{
-    const edit = edits.get(a.id);
-    return edit && (!edit.selected || edit.start!==clock(a.start) || edit.end!==clock(a.end) || edit.duty);
-  });
-  if(await leaveWork(dirty || draft.size>0 || Boolean(editedRequests))) location.reload();
+  if(await leaveWork(unsaved())) location.reload();
 };
+
+/* A new version of the app loads by itself */
+
+let touched = 0;
+for(const type of ["pointerdown","keydown","input","scroll"]) window.addEventListener(type,()=>{touched=Date.now()},{capture:true,passive:true});
+// What was on the screen before the page loaded a new version.
+let before = null;
+try {
+  before = JSON.parse(sessionStorage.getItem("new-version"));
+  sessionStorage.removeItem("new-version");
+} catch {}
+if(before) {
+  hoursMonth = before.hoursMonth;
+  for(const [key,open] of before.opened) opened.set(key,open);
+}
+// The server says its version with every answer. The page takes it when nobody touched it for a while and nothing would be lost.
+// One version is tried only once, so that the page cannot keep reloading.
+function takeNewVersion(version) {
+  if(!version || version===appVersion || version===before?.version) return false;
+  if(saving || asking || typing() || unsaved() || Date.now()-touched<15000) return false;
+  try {
+    sessionStorage.setItem("new-version",JSON.stringify({version,top:window.scrollY,hoursMonth,opened:[...opened]}));
+  } catch { return false; }
+  location.reload();
+  return true;
+}
 refreshButton?.addEventListener?.("click",async () => {
   if (await leaveWork()) sync(undefined,{applyRemote:true});
 });
@@ -146,6 +172,7 @@ async function sync(data,{applyRemote=false}={}) {
       else { syncLabel.textContent=""; message("Tenhle účet nemá přístup k rozpisu. Ozvi se vedoucímu, nebo se odhlas a použij jiný e-mail.",true); }
       return;
     }
+    if(!data && takeNewVersion(res.headers?.get("App-Version"))) return;
     if(data?.action==="exportHours" && res.ok && res.headers.get("content-type")?.includes("spreadsheetml")) {
       const file=URL.createObjectURL(await res.blob());
       const a=document.createElement("a");
@@ -231,6 +258,7 @@ async function sync(data,{applyRemote=false}={}) {
       if(data?.action==="availability") view.querySelector("#waiting")?.scrollIntoView({block:"start"});
       if(initial) {
         message("");
+        if(before) window.scrollTo(0,before.top);
         const gap=query.get("vypadek");
         if(query.has("volne") && workerView) {
           const offers=view.querySelector("#offers");
