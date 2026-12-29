@@ -54,16 +54,11 @@ function clearRemoteChange() {
   remoteChange = false;
   refreshButton.hidden = true;
 }
-const leaveWork = async (pending=dirty) => !pending || await ask("Zahodit rozepsané změny?","Rozpracované žádosti a změny se ještě neuložily.","Zahodit",true);
+const leaveWork = async () => !dirty || await ask("Zahodit rozepsané změny?","To, co máš vyplněné v otevřeném formuláři, se ještě neuložilo.","Zahodit",true);
 const unsaved = () => dirty || draft.size>0 || Boolean(state?.availability?.some(a=>{
   const edit = edits.get(a.id);
   return edit && (!edit.selected || edit.start!==clock(a.start) || edit.end!==clock(a.end) || edit.duty);
 }));
-const reloadPageButton = document.querySelector("#reload-page");
-window.reloadRoster = async () => {
-  if(saving || asking) return;
-  if(await leaveWork(unsaved())) location.reload();
-};
 
 /* A new version of the app loads by itself */
 
@@ -539,7 +534,6 @@ view.addEventListener("click",event=>{
 async function save(data) {
   if(saving) return;
   saving=true;
-  reloadPageButton.disabled=true;
   view.inert=true;
   try {
     // The revision the person was looking at. A refresh finishing meanwhile must not hide a conflict.
@@ -548,7 +542,6 @@ async function save(data) {
     await sync({revision,...data});
   } finally {
     saving=false;
-    reloadPageButton.disabled=false;
     view.inert=false;
   }
 }

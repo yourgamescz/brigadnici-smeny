@@ -1,11 +1,8 @@
 <header class="bar">
-    <div class="brand">
-      <img src="/gorila.webp" alt="" width="96" height="96"><span><strong>Rozpis směn</strong><small>YourGames.cz</small></span>
-      <button type="button" id="reload-page" aria-label="Obnovit stránku" title="Obnovit stránku"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v5h-5m5-.5A8 8 0 1 0 20 15"/></svg><span>Obnovit</span></button>
-    </div>
+    <div class="brand"><img src="/gorila.webp" alt="" width="96" height="96"><span><strong>Rozpis směn</strong><small>YourGames.cz</small></span></div>
     <small id="sync" role="status"></small>
     <div id="account">
-      <span id="signed-out" class="who" hidden><span class="who-name">Nepřihlášen</span><span class="avatar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg></span></span>
+      <span id="signed-out" class="who" hidden>Nepřihlášen<span class="avatar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg></span></span>
       <button type="button" id="account-button" class="who" aria-expanded="false" aria-controls="account-menu" hidden>
         <span class="who-name"><span data-name></span><small data-role></small></span><span class="avatar" aria-hidden="true"></span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
       </button>

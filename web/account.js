@@ -1,12 +1,8 @@
 "use strict";
 
-// The top bar on every page: reload, account menu and signing out.
+// The top bar on every page: who is signed in, their menu and signing out.
 // Runs next to app.js or login.js, so it keeps its names to itself.
 (() => {
-  document.querySelector("#reload-page").addEventListener("click", () => {
-    if (window.reloadRoster) window.reloadRoster();
-    else location.reload();
-  });
   const area = document.querySelector("#account");
   const menuButton = area.querySelector("#account-button");
   const menu = area.querySelector("#account-menu");

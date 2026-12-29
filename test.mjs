@@ -1829,7 +1829,6 @@ env.STAFF_LOGIN_ENABLED="yes";
   for(const path of ["/","/prihlaseni","/registrace/"+invite,"/registrace/neplatny"]) {
     const page=await (await ask(path)).text();
     assert.match(page,/id="account-button"/);
-    assert.match(page,/<button type="button" id="reload-page" aria-label="Obnovit stránku"/);
     assert.equal((page.match(/type="radio" name="group" value="(girls|boys)" required/g)||[]).length,path.endsWith(invite)?2:0);
     assert.match(page,/<script data-cfasync="false" defer src="\/account.js">/);
     assert.ok(!page.includes("<!--"+"header"));
@@ -1856,21 +1855,6 @@ env.STAFF_LOGIN_ENABLED="yes";
   console.log("Signed-in account in the top bar, sign-out and fonts OK");
 }
 
-{
-  const search="?pohled=brigadnik&cast=pridat&den=2027-01-21";
-  let reloaded=0;
-  const {run}=await openPage(search,{...bounds,role:"worker",revision:1,shifts:[],availability:[],crew:{}},{
-    location:{search,reload(){reloaded++}}
-  });
-  await run("window.reloadRoster()");
-  assert.equal(reloaded,1);
-  run('draft.set("2027-01-21",{day:"2027-01-21"}); ask=async()=>false');
-  await run("window.reloadRoster()");
-  assert.equal(reloaded,1);
-  run("ask=async()=>true");
-  await run("window.reloadRoster()");
-  assert.equal(reloaded,2);
-}
 {
   // An open page loads a new version by itself, but never under somebody's hands and never with unsaved work.
   assert.match(assets["app.js"],new RegExp(`^"use strict";\nconst appVersion = "${assets.version}";`));
