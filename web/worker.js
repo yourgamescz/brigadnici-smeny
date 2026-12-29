@@ -160,6 +160,7 @@ function dayState(day) {
 }
 const shortTime = minutes => Math.floor(minutes/60)+(minutes%60?":"+pad(minutes%60):"");
 const pendingOn = day => [...state.availability,...(state.offerRequests||[]).filter(r=>r.status==="pending")].filter(onDay(day)).sort(compare);
+const shortageGroups = [["girls","chybí holka"],["boys","chybí kluk"]];
 // The small numbers under the date: own times, otherwise free places. Returns [class, shown, spoken].
 function dayMarks(day) {
   const crew = state.crew?.[day];
@@ -170,7 +171,9 @@ function dayMarks(day) {
   const seats = own.some(([key])=>!key) ? [] : free
     ? [["free",`${icon("person")}${free}<span class="wide"> ${free===1?"volné":free<5?"volná":"volných"}</span>`,plural(free,"volné místo","volná místa","volných míst")]]
     : crew.limit ? [["","plno","je plno"]] : [];
-  if(crew.shortage) seats.push(["shortage",icon("alert"),"Chybí "+shortageText(...crew.shortage)]);
+  crew.shortage?.forEach((size,index)=>{
+    if(size) seats.push(["shortage "+shortageGroups[index][0],"−"+size,"Chybí "+shortageText(...crew.shortage)]);
+  });
   return [...own,...seats];
 }
 // A circle to tick, so that it is clear without reading that more days can be chosen.
@@ -201,12 +204,13 @@ function workerCalendar() {
       aria-label="${[dateLabel(day),dayOff,...day===today?["dnes"]:[],past&&kind==="off"?"uplynulý den":label,...marks.map(mark=>mark[2]),...chosen?["vybráno"]:[]].filter(Boolean).join(", ")}" ${kind==="off"&&!crew?"disabled":""}><b${dayOff?' class="day-off"':""}>${index+1}</b>${marks.map(([key,text])=>`<span class="slot ${key}">${text}</span>`).join("")}${crew?.limit&&!locked(day)?places(Math.min(crew.people.length,crew.limit),crew.limit):""}${kind==="free"||chosen?tick(chosen):""}</button>`;
   }).join("");
   const legend = [["free","volná místa","person"],["bad","zrušená směna","cross"],
-    ["mine","moje směna"],["waiting","čeká na vedoucího"],["requested","čeká na zrušení"],
-    ["shortage","chybí holka nebo kluk","alert"]].filter(([key])=>shown.has(key));
+    ["mine","moje směna"],["waiting","čeká na vedoucího"],["requested","čeká na zrušení"]].filter(([key])=>shown.has(key));
+  const shortages = shortageGroups.some(([group])=>shown.has("shortage "+group))
+    ? shortageGroups.map(([group,label])=>`<span><b class="slot shortage ${group}">−1</b> ${label}</span>`).join("") : "";
   return `${gone?`<details class="fold gone-days" ${keep("gone-days")}><summary>${icon("history")}Uplynulé dny (1.${gone>1?"–"+gone+".":""})</summary></details>`:""}
     <div class="calendar picker">${dayNames}${`<span class="${gone?"gone":""}"></span>`.repeat(offset)}${dayCells}</div>
     <div class="legend">${dayOffLegend}${legend.map(([key,label,sign])=>`<span><i class="${sign?"slot ":"frame "}${key}">${sign?icon(sign):""}</i>${label}</span>`).join("")}
-      ${shown.has("free")||shown.has("full")?`<span>${places(2,3)}obsazenost</span>`:""}</div>`;
+      ${shortages}${shown.has("free")||shown.has("full")?`<span>${places(2,3)}obsazenost</span>`:""}</div>`;
 }
 function dayDetail() {
   const crew = state.crew?.[pickedDay];

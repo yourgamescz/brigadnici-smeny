@@ -363,7 +363,7 @@ dd{margin:0;font-weight:600}
 .picker .day.past{border-color:transparent;color:var(--faint)}
 .picker .day.past>*{opacity:1}
 .picker .day.past b{text-decoration:line-through}
-.picker .day.past .slot:not(.bad){color:inherit}
+.picker .day.past .slot:not(.bad,.shortage){color:inherit}
 .picker .day.past .meter{display:none}
 .gone-days{margin:-6px 0 6px;border:0}
 .gone-days>summary{font-weight:400;color:var(--muted)}
@@ -394,11 +394,11 @@ dd{margin:0;font-weight:600}
 .slot{font-size:.8rem;font-weight:600;font-style:normal;line-height:1.35}
 .slot:has(.icon){white-space:nowrap}
 .slot.free{color:var(--accent)}
-.slot.shortage{color:var(--amber)}
-.picker .slot.shortage .icon{margin:0}
+.slot.shortage{color:var(--group)}
 .picker .day[aria-current]{outline:2px solid var(--text);outline-offset:1px}
 .picker .day[aria-pressed=true]{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
 .picker .day[aria-pressed=true] :is(.slot,i.on){color:inherit}
+.picker .day[aria-pressed=true] .shortage{color:var(--group);background:var(--page);border-radius:var(--radius);padding-inline:3px}
 .picker .day[aria-pressed=true] .icon{stroke:currentColor}
 .picker .day[aria-pressed=true] i.free{color:rgb(0 0 0/.22)}
 .picker .day:focus-visible{outline:2px solid var(--accent)}
