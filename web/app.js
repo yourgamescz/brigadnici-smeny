@@ -54,7 +54,16 @@ function clearRemoteChange() {
   remoteChange = false;
   refreshButton.hidden = true;
 }
-const leaveWork = async () => !dirty || await ask("Zahodit rozepsané změny?","To, co máš vyplněné v otevřeném formuláři, se ještě neuložilo.","Zahodit",true);
+const leaveWork = async (pending=dirty) => !pending || await ask("Zahodit rozepsané změny?","Rozpracované žádosti a změny se ještě neuložily.","Zahodit",true);
+const reloadPageButton = document.querySelector("#reload-page");
+window.reloadRoster = async () => {
+  if(saving || asking) return;
+  const editedRequests = state?.availability?.some(a=>{
+    const edit = edits.get(a.id);
+    return edit && (!edit.selected || edit.start!==clock(a.start) || edit.end!==clock(a.end) || edit.duty);
+  });
+  if(await leaveWork(dirty || draft.size>0 || Boolean(editedRequests))) location.reload();
+};
 refreshButton?.addEventListener?.("click",async () => {
   if (await leaveWork()) sync(undefined,{applyRemote:true});
 });
@@ -502,13 +511,18 @@ view.addEventListener("click",event=>{
 async function save(data) {
   if(saving) return;
   saving=true;
+  reloadPageButton.disabled=true;
   view.inert=true;
   try {
     // The revision the person was looking at. A refresh finishing meanwhile must not hide a conflict.
     const {revision}=state;
     while(busy) await new Promise(resolve=>setTimeout(resolve,80));
     await sync({revision,...data});
-  } finally {saving=false;view.inert=false;}
+  } finally {
+    saving=false;
+    reloadPageButton.disabled=false;
+    view.inert=false;
+  }
 }
 view.addEventListener("submit",async event=>{
   event.preventDefault();

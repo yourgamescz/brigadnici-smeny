@@ -154,8 +154,11 @@ i.over{color:var(--text)}
 .brand img{width:54px;height:54px}
 .brand strong{display:block;font-size:1.3rem;font-weight:800;font-style:italic;white-space:nowrap}
 .brand small{color:var(--muted)}
+#reload-page{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;padding:0 10px;font-size:.875rem;line-height:1}
+#reload-page .icon{width:20px;height:20px;margin:0}
+#reload-page span{display:none}
 #sync{flex:1;min-width:0;overflow:hidden;text-align:right;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
-#account{position:relative;flex:none}
+#account{position:relative;min-width:0}
 .who,.who:hover{background:none}
 .who{display:flex;align-items:center;gap:10px;min-height:44px;padding:0;text-align:right;line-height:1.2}
 .who-name{max-width:min(46vw,280px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -511,7 +514,7 @@ tfoot :is(th,td){font-weight:600}
   .short{display:none}
   .calendar:not(.picker)>span{padding-left:10px;text-align:left}
 }
-@media(min-width:901px){
+@media(min-width:1080px){
   /* The tabs sit in the middle of the bar, a long name must not run into them. */
   body:has(.tabs) .who-name{max-width:min(280px,calc(50vw - 330px))}
 }
@@ -528,7 +531,10 @@ tfoot :is(th,td){font-weight:600}
   .manager-layout{grid-template-columns:minmax(0,1.75fr) minmax(360px,1fr)}
   .manager-detail{position:sticky;top:calc(var(--bar) + 14px);max-height:calc(100vh - var(--bar) - 28px);overflow:auto}
 }
-@media(max-width:900px){
+@media(min-width:1200px){
+  #reload-page span{display:inline}
+}
+@media(max-width:1079px){
   :root{scroll-padding-bottom:calc(var(--tabs) + 20px)}
   main:has(.tabs){padding-bottom:calc(var(--tabs) + 32px + env(safe-area-inset-bottom))}
   .tabs{top:auto;bottom:0;left:0;right:0;translate:none;height:calc(var(--tabs) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--surface);box-shadow:0 -6px 20px #0005}
