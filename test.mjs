@@ -335,6 +335,7 @@ console.log("29 days across two months, one digest, invalid batches fully reject
   const {run,view}=await openPage("?pohled=vedouci",before);
   assert.match(view.innerHTML,/Potvrdit všechny směny \(30\)/);
   assert.equal((view.innerHTML.match(/data-action="rejectAvailability"/g)||[]).length,30);
+  assert.match(view.innerHTML,/Zamítnout všechny zbývající \(30\)/);
   run('reviewRows()[0].e.selected=false;reviewRows()[2].e.start="09:30";reviewRows()[2].e.end="12:45";draw()');
   assert.match(view.innerHTML,/Potvrdit vybrané směny \(29\) · 195,75 h/);
   assert.equal(run('reviewRows()[2].e.end="17:00";approvalSummary(reviewRows()).invalid'),true);
@@ -2080,6 +2081,25 @@ env.STAFF_LOGIN_ENABLED="yes";
   assert.ok(mine.shifts.some(s=>s.day===approved.day&&s.status==="confirmed"));
   await write(desktop,"rejectAvailability",{id:rejected.id},400);
   console.log("A manager can reject one pending request without changing confirmed shifts OK");
+
+  const second=(await write(helper,"availability",{day:"2027-03-25",start:"18:00",end:"20:00"})).availability.at(-1);
+  const other=(await act(2,two,{action:"availability",day:"2027-03-25",start:"18:00",end:"20:00"})).availability.at(-1);
+  const batch={worker:retained.worker,entries:[retained,second].map(({id})=>({id}))};
+  await write(helper,"rejectAvailabilityBatch",batch,403);
+  const unchanged=await read(desktop);
+  for(const entries of [[],[batch.entries[0],batch.entries[0]],[batch.entries[0],{id:other.id}],[batch.entries[0],{id:approved.id}]]) {
+    await write(desktop,"rejectAvailabilityBatch",{...batch,entries},400);
+    assert.deepEqual(await read(desktop),unchanged);
+  }
+  await write(helper,"editAvailability",{id:retained.id,day:retained.day,start:"18:00",end:"19:30"});
+  await write(desktop,"rejectAvailabilityBatch",{...batch,revision:unchanged.revision},409);
+  const seen=await read(desktop);
+  const newer=(await write(helper,"availability",{day:"2027-03-30",start:"18:00",end:"20:00"})).availability.at(-1);
+  const done=await write(desktop,"rejectAvailabilityBatch",{...batch,revision:seen.revision});
+  assert.deepEqual(done.shifts,seen.shifts);
+  assert.deepEqual(done.availability,[...seen.availability.filter(a=>a.id!==retained.id&&a.id!==second.id),newer]);
+  assert.ok(done.availability.some(a=>a.id===other.id));
+  console.log("A manager can reject a set of requests from one person without dropping newer requests OK");
 }
 
 {

@@ -196,7 +196,8 @@ function reviewForm(worker,items) {
       <div class="projection" aria-live="polite">${dayProjection(a,e)}</div>
       <div class="fields three">${["start","end"].map(k=>`<label>${k==="start"?"Od":"Do"}<input name="${k}" type="time" value="${escapeText(e[k])}" min="${clock(a.start)}" max="${clock(a.end)}" required ${e.selected?"":"disabled"}></label>`).join("")}${dutyField(e.duty)}</div>
       <small role="status">${approvalError(a,e)}</small></div>`).join("")}
-    <button class="primary send" ${summary.invalid?"disabled":""}>${summary.label}</button></form>`;
+    <button class="primary send" ${summary.invalid?"disabled":""}>${summary.label}</button>
+    ${items.length>1?button("rejectAvailabilityBatch",escapeText(worker),icon("cross")+`Zamítnout všechny zbývající (${items.length})`,"danger reject-batch"):""}</form>`;
 }
 
 /* Přehled */

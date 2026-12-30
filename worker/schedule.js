@@ -1,7 +1,7 @@
 const workerActions = ["setNotice","availability","editAvailability","withdraw","requestOffer","withdrawOffer","accept","absence","actual","clearActual"];
 const managerActions = ["setNotice",...teamActions,"approveRegistration","rejectRegistration","rotateInvite","closeMonth","reopenMonth","exportHours",
   "grantCancellation","denyCancellation","weekCapacity","dayCapacity","resetCapacity","setDayClosed","approveHours","reopenHours","replace",
-  "approve","rejectAvailability","shift","assign","setDuty","reschedule","remove","cancelShift","resendCancellation","noShow","actual","clearActual","addHours","removeHours"];
+  "approve","rejectAvailability","rejectAvailabilityBatch","shift","assign","setDuty","reschedule","remove","cancelShift","resendCancellation","noShow","actual","clearActual","addHours","removeHours"];
 
 const stale = () => reply({error:"Tenhle záznam se mezitím změnil. Zkontroluj aktuální údaje a zkus to znovu."},409);
 const invalid = (error) => reply({error},400);
@@ -11,8 +11,8 @@ const invalid = (error) => reply({error},400);
 function outdated({action,id,slot,entries,revision:seen}, revision, changedAt) {
   if (!Number.isInteger(seen) || seen > revision) return true;
   if (seen === revision) return false;
-  const targets = action === "weekCapacity" ? [weekRecord]
-    : [id, slot, ...(action === "approve" && Array.isArray(entries) ? entries.map(entry => entry?.id) : [])].filter(Boolean);
+  const batch = ["approve","rejectAvailabilityBatch"].includes(action) && Array.isArray(entries) ? entries.map(entry => entry?.id) : [];
+  const targets = action === "weekCapacity" ? [weekRecord] : [id, slot, ...batch].filter(Boolean);
   return targets.some(target => !(changedAt.get(target) <= seen));
 }
 
@@ -190,6 +190,18 @@ function approveAvailability(env, plan, actor, {entries}) {
   return {notify:() => confirmationMail(env,plan,added)};
 }
 
+function rejectAvailabilityBatch(plan,{worker,entries}) {
+  if(!Array.isArray(entries) || !entries.length || entries.some(entry=>typeof entry?.id!=="string"))
+    return invalid("Vyber čekající žádosti o směnu.");
+  const ids=new Set(entries.map(entry=>entry.id));
+  if(ids.size!==entries.length) return invalid("Každou žádost zadej jen jednou.");
+  const matching=plan.availability.filter(a=>ids.has(a.id));
+  if(matching.length!==ids.size || matching.some(a=>a.worker!==worker))
+    return invalid("Některá žádost už není dostupná nebo patří jinému člověku.");
+  plan.availability=plan.availability.filter(a=>!ids.has(a.id));
+  return {};
+}
+
 function apply(env, plan, actor, data) {
   const {action,id} = data;
   if (action === "approveRegistration" || action === "rejectRegistration") return decideRegistration(env,plan,actor,data);
@@ -200,6 +212,7 @@ function apply(env, plan, actor, data) {
   }
   if (action === "availability") return addAvailability(env,plan,actor,data);
   if (action === "approve") return approveAvailability(env,plan,actor,data);
+  if (action === "rejectAvailabilityBatch") return rejectAvailabilityBatch(plan,data);
   const error = ["weekCapacity","dayCapacity","resetCapacity","setDayClosed"].includes(action) ? setCapacity(plan,data)
     : teamActions.includes(action) ? manage(plan,data,actor)
     : ["addHours","removeHours"].includes(action) ? extraHours(plan,data)

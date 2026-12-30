@@ -422,6 +422,7 @@ dd{margin:0;font-weight:600}
 .usual button{padding-inline:4px;font-variant-numeric:tabular-nums}
 .usual [aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 .send{width:100%}
+.reject-batch{width:100%;margin-top:8px}
 .view-cas form>.hint{margin:14px 0}
 .more-days{width:100%;margin-top:var(--gap)}
 
