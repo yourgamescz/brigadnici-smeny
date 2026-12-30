@@ -107,6 +107,7 @@ function announce(data,result) {
     requestOffer:"Žádost o volnou směnu čeká na potvrzení vedoucím.",
     withdrawOffer:"Žádost o volnou směnu byla stažena.",
     withdraw:"Žádost je stažená.",
+    rejectAvailability:"Žádost o směnu je zamítnutá.",
     availability:"Odesláno. Teď čekáš na potvrzení od vedoucího.",
     approve:"Potvrzeno · "+data.entries?.length+"."+mail,
     closeMonth:"Měsíc uzavřen. Výkaz a docházka jsou zamčené.",
@@ -416,6 +417,7 @@ window.addEventListener("popstate",()=>{
 
 // Asked before an action: title, explanation, what the button says and whether it destroys something.
 const questions={
+  rejectAvailability:["Zamítnout žádost o směnu?","Termín zmizí z čekajících žádostí brigádníka.","Zamítnout žádost",true],
   withdraw:["Stáhnout žádost?","Vedoucí ji už neuvidí.","Stáhnout žádost",true],
   withdrawOffer:["Stáhnout žádost?","Vedoucí ji už neuvidí.","Stáhnout žádost",true],
   clearActual:["Smazat docházku?","Zapsané hodiny se odstraní.","Smazat docházku",true],

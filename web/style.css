@@ -437,9 +437,13 @@ dd{margin:0;font-weight:600}
 .approval{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;margin:0;padding:14px 0;border-top:1px solid var(--line)}
 .approval .fields,.approval>[role=status]{grid-column:1/-1}
 .approval .fields{max-width:none}
-.approval .choose{display:flex;gap:12px;font-size:1rem;font-weight:600;color:var(--text);cursor:pointer}
-.choose span{display:block}
-.choose span::first-letter{text-transform:uppercase}
+.approval .choose{display:flex;align-items:flex-start;gap:4px}
+.choose input{margin-top:11px}
+.choose label{padding-top:2px;font-size:1rem;font-weight:600;color:var(--text);cursor:pointer}
+.choose label::first-letter{text-transform:uppercase}
+.choose .reject-request{flex:none;display:grid;place-items:center;min-width:44px;padding:0;background:none;color:var(--red)}
+.choose .reject-request:hover{background:var(--hover)}
+.reject-request .icon{margin:0}
 .choose small{display:block;color:var(--muted);font-weight:400}
 .projection{font-size:.875rem;text-align:right;font-variant-numeric:tabular-nums}
 .projection small{display:block;color:var(--muted)}
@@ -558,6 +562,7 @@ tfoot :is(th,td){font-weight:600}
   .picker .tick{position:static;margin-top:auto}
   .hours:has(>:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
   .line>summary,.line-main{gap:10px}
+  .approval{gap:8px}
   /* The arrows must not move when the button for today appears. */
   .view-kalendar .page-head .actions{display:contents}
   .view-kalendar .page-head .actions>button{order:1;flex-basis:100%}

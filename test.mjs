@@ -334,6 +334,7 @@ console.log("29 days across two months, one digest, invalid batches fully reject
   assert.equal(batch.length,1);
   const {run,view}=await openPage("?pohled=vedouci",before);
   assert.match(view.innerHTML,/Potvrdit všechny směny \(30\)/);
+  assert.equal((view.innerHTML.match(/data-action="rejectAvailability"/g)||[]).length,30);
   run('reviewRows()[0].e.selected=false;reviewRows()[2].e.start="09:30";reviewRows()[2].e.end="12:45";draw()');
   assert.match(view.innerHTML,/Potvrdit vybrané směny \(29\) · 195,75 h/);
   assert.equal(run('reviewRows()[2].e.end="17:00";approvalSummary(reviewRows()).invalid'),true);
@@ -2061,6 +2062,24 @@ env.STAFF_LOGIN_ENABLED="yes";
   await write(manager,"setDayClosed",{day:weekend,closed:false});
   await write(helper,"requestOffer",{id:offer.id});
   console.log("Holidays and weekends close by default, can reopen, and preserve existing shifts OK");
+}
+
+{
+  const saved=await write(helper,"availability",{entries:["2027-03-22","2027-03-23","2027-03-24"].map(day=>({day,start:"18:00",end:"20:00"}))});
+  const [approved, rejected, retained]=saved.availability.slice(-3);
+  const before=await write(desktop,"approve",{entries:[{id:approved.id,start:"18:00",end:"20:00"}]});
+  await write(helper,"rejectAvailability",{id:rejected.id},403);
+  await write(desktop,"rejectAvailability",{id:before.shifts.at(-1).id},400);
+  await write(helper,"editAvailability",{id:rejected.id,day:rejected.day,start:"18:00",end:"19:30"});
+  await write(desktop,"rejectAvailability",{id:rejected.id,revision:before.revision},409);
+  const after=await write(desktop,"rejectAvailability",{id:rejected.id});
+  assert.deepEqual(after.shifts,before.shifts);
+  const mine=await read(helper);
+  assert.equal(mine.availability.some(a=>a.id===rejected.id),false);
+  assert.ok(mine.availability.some(a=>a.id===retained.id));
+  assert.ok(mine.shifts.some(s=>s.day===approved.day&&s.status==="confirmed"));
+  await write(desktop,"rejectAvailability",{id:rejected.id},400);
+  console.log("A manager can reject one pending request without changing confirmed shifts OK");
 }
 
 {

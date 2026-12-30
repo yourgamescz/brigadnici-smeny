@@ -400,7 +400,7 @@ function change(plan, data, actor) {
       if (slot) availability.splice(availability.indexOf(slot),1);
       shifts.push(item);
     }
-  } else if (action === "withdraw" && slot) {
+  } else if (["withdraw","rejectAvailability"].includes(action) && slot) {
     availability.splice(availability.indexOf(slot),1);
   } else if (["remove","cancelShift","noShow"].includes(action) && shift) {
     if(!actor.manager)return "Tuto akci provádí vedoucí.";

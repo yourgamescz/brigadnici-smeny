@@ -188,7 +188,11 @@ function reviewForm(worker,items) {
       <label>Činnost<select data-bulk="duty">${dutyOptions()}</select></label>
       <button type="button" data-apply-approval>Použít pro vybrané</button></div>`):""}
     ${items.map(({a,e})=>`<div class="approval" data-slot="${a.id}">
-      <label class="choose"><input type="checkbox" name="selected" ${e.selected?"checked":""}><span>${dateLabel(a.day)}<small>Může ${range(a)}</small></span></label>
+      <div class="choose">
+        <input id="choose-${a.id}" type="checkbox" name="selected" ${e.selected?"checked":""}>
+        <button type="button" class="reject-request" data-action="rejectAvailability" data-id="${a.id}" aria-label="Zamítnout žádost: ${dateLabel(a.day)}" title="Zamítnout žádost">${icon("cross")}</button>
+        <label for="choose-${a.id}">${dateLabel(a.day)}<small>Může ${range(a)}</small></label>
+      </div>
       <div class="projection" aria-live="polite">${dayProjection(a,e)}</div>
       <div class="fields three">${["start","end"].map(k=>`<label>${k==="start"?"Od":"Do"}<input name="${k}" type="time" value="${escapeText(e[k])}" min="${clock(a.start)}" max="${clock(a.end)}" required ${e.selected?"":"disabled"}></label>`).join("")}${dutyField(e.duty)}</div>
       <small role="status">${approvalError(a,e)}</small></div>`).join("")}

@@ -1,7 +1,7 @@
 const workerActions = ["setNotice","availability","editAvailability","withdraw","requestOffer","withdrawOffer","accept","absence","actual","clearActual"];
 const managerActions = ["setNotice",...teamActions,"approveRegistration","rejectRegistration","rotateInvite","closeMonth","reopenMonth","exportHours",
   "grantCancellation","denyCancellation","weekCapacity","dayCapacity","resetCapacity","setDayClosed","approveHours","reopenHours","replace",
-  "approve","shift","assign","setDuty","reschedule","remove","cancelShift","resendCancellation","noShow","actual","clearActual","addHours","removeHours"];
+  "approve","rejectAvailability","shift","assign","setDuty","reschedule","remove","cancelShift","resendCancellation","noShow","actual","clearActual","addHours","removeHours"];
 
 const stale = () => reply({error:"Tenhle záznam se mezitím změnil. Zkontroluj aktuální údaje a zkus to znovu."},409);
 const invalid = (error) => reply({error},400);
